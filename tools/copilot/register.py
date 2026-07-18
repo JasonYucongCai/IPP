@@ -1,8 +1,31 @@
-"""tools/copilot/register.py — Mega-Registry: ALL Codex+Copilot tools (~79 tools)"""
+"""tools/copilot/register.py — Mega-Registry: ALL tools in one unified registry.
+
+Registration order matters: Copilot tools take priority, then Codex fallbacks
+for tools without Copilot equivalents, then Grok-specific tools.
+No overwrite warnings — we check before registering.
+"""
 from __future__ import annotations
 import logging
 logger = logging.getLogger("codex.tools.register")
 _REGISTERED = False
+
+
+def _register_if_missing(reg, tool) -> bool:
+    """Register a tool only if its name is not already taken. Returns True if registered."""
+    if tool.tool_name in reg._tools:
+        return False
+    reg.register(tool)
+    return True
+
+
+def _register_many_if_missing(reg, tools: list) -> int:
+    """Register multiple tools, skipping those already registered. Returns count added."""
+    count = 0
+    for tool in tools:
+        if _register_if_missing(reg, tool):
+            count += 1
+    return count
+
 
 def register_all_tools() -> int:
     global _REGISTERED
@@ -14,139 +37,136 @@ def register_all_tools() -> int:
     reg = get_tool_registry()
 
     # ═══════════════════════════════════════════════════════════════
-    # PHASE 1 — Codex base tools (19)
+    # PHASE 1 — Copilot tools (register first — they're the best)
     # ═══════════════════════════════════════════════════════════════
-    from tools.codex.tool_classes import CODEX_TOOL_CLASSES
-    reg.register_many([cls() for cls in CODEX_TOOL_CLASSES])
-    logger.info(f"Codex: {len(CODEX_TOOL_CLASSES)} tools")
 
-    # ═══════════════════════════════════════════════════════════════
-    # PHASE 2 — Copilot Read tools (3)
-    # ═══════════════════════════════════════════════════════════════
+    # 1a. Copilot Read tools
     from .read_file import ReadFileTool
     from .search_tools import ListDirectoryTool
     from .memory_tools import ViewImageTool
-    reg.register_many([ReadFileTool(), ListDirectoryTool(), ViewImageTool()])
+    _register_many_if_missing(reg, [ReadFileTool(), ListDirectoryTool(), ViewImageTool()])
 
-    # ═══════════════════════════════════════════════════════════════
-    # PHASE 3 — Copilot Search tools (6)
-    # ═══════════════════════════════════════════════════════════════
+    # 1b. Copilot Search tools
     from .search_tools import SearchFilesTool, GrepSearchTool
     from .vscode_tools import SearchWorkspaceSymbolsTool, FindTestFilesTool
     from .core_tools import GetChangedFilesTool, ReadProjectStructureTool
-    reg.register_many([
+    _register_many_if_missing(reg, [
         SearchFilesTool(), GrepSearchTool(),
         SearchWorkspaceSymbolsTool(), FindTestFilesTool(),
         GetChangedFilesTool(), ReadProjectStructureTool(),
     ])
 
-    # ═══════════════════════════════════════════════════════════════
-    # PHASE 4 — Copilot Edit tools (6)
-    # ═══════════════════════════════════════════════════════════════
+    # 1c. Copilot Edit tools
     from .write_file import WriteFileTool, CreateDirectoryTool
     from .replace_string import ReplaceStringTool, MultiReplaceStringTool
     from .core_tools import EditFileCoreTool
-    reg.register_many([
+    _register_many_if_missing(reg, [
         WriteFileTool(), CreateDirectoryTool(),
         ReplaceStringTool(), MultiReplaceStringTool(),
         EditFileCoreTool(),
     ])
 
-    # ═══════════════════════════════════════════════════════════════
-    # PHASE 5 — Copilot Execute tools (3)
-    # ═══════════════════════════════════════════════════════════════
+    # 1d. Copilot Execute tools
     from .shell_tools import ShellCommandTool
     from .sub_agent import ExecutionSubagentTool
     from .terminal_tools import RunInTerminalTool
-    reg.register_many([ShellCommandTool(), ExecutionSubagentTool(), RunInTerminalTool()])
+    _register_many_if_missing(reg, [ShellCommandTool(), ExecutionSubagentTool(), RunInTerminalTool()])
 
-    # ═══════════════════════════════════════════════════════════════
-    # PHASE 6 — Copilot Plan tools (4)
-    # ═══════════════════════════════════════════════════════════════
+    # 1e. Copilot Plan tools
     from .shell_tools import PlanTool, ManageTodoListTool, TaskCompleteTool
     from .memory_tools import RequestUserInputTool
-    reg.register_many([PlanTool(), ManageTodoListTool(), TaskCompleteTool(), RequestUserInputTool()])
+    _register_many_if_missing(reg, [PlanTool(), ManageTodoListTool(), TaskCompleteTool(), RequestUserInputTool()])
 
-    # ═══════════════════════════════════════════════════════════════
-    # PHASE 7 — Copilot Sub-Agent tools (7)
-    # ═══════════════════════════════════════════════════════════════
+    # 1f. Copilot Sub-Agent tools
     from .sub_agent import SearchSubagentTool, SpawnAgentTool, WaitAgentTool, ListAgentsTool, CancelAgentTool
     from .core_tools import ExploreSubagentTool
     from .vscode_tools import SwitchAgentTool
-    reg.register_many([
+    _register_many_if_missing(reg, [
         SearchSubagentTool(), ExploreSubagentTool(),
         SpawnAgentTool(), WaitAgentTool(), ListAgentsTool(), CancelAgentTool(),
         SwitchAgentTool(),
     ])
 
-    # ═══════════════════════════════════════════════════════════════
-    # PHASE 8 — Copilot Memory tools (4)
-    # ═══════════════════════════════════════════════════════════════
+    # 1g. Copilot Memory tools
     from .memory_tools import MemoryReadTool, MemoryWriteTool
     from .vscode_tools import ResolveMemoryFileUriTool, SessionStoreSqlTool
-    reg.register_many([MemoryReadTool(), MemoryWriteTool(), ResolveMemoryFileUriTool(), SessionStoreSqlTool()])
+    _register_many_if_missing(reg, [MemoryReadTool(), MemoryWriteTool(), ResolveMemoryFileUriTool(), SessionStoreSqlTool()])
 
-    # ═══════════════════════════════════════════════════════════════
-    # PHASE 9 — Copilot Web tools (4)
-    # ═══════════════════════════════════════════════════════════════
+    # 1h. Copilot Web tools
     from .memory_tools import WebSearchTool
     from .web_tools import FetchWebpageTool, GithubRepoTool, GithubTextSearchTool
-    reg.register_many([WebSearchTool(), FetchWebpageTool(), GithubRepoTool(), GithubTextSearchTool()])
+    _register_many_if_missing(reg, [WebSearchTool(), FetchWebpageTool(), GithubRepoTool(), GithubTextSearchTool()])
 
-    # ═══════════════════════════════════════════════════════════════
-    # PHASE 10 — Copilot Utility tools (4)
-    # ═══════════════════════════════════════════════════════════════
+    # 1i. Copilot Utility tools
     from .memory_tools import CurrentTimeTool, GetErrorsTool, SendNotificationTool
     from .web_tools import ToolSearchTool
-    reg.register_many([CurrentTimeTool(), GetErrorsTool(), SendNotificationTool(), ToolSearchTool()])
+    _register_many_if_missing(reg, [CurrentTimeTool(), GetErrorsTool(), SendNotificationTool(), ToolSearchTool()])
 
-    # ═══════════════════════════════════════════════════════════════
-    # PHASE 11 — Copilot Jupyter tools (5)
-    # ═══════════════════════════════════════════════════════════════
+    # 1j. Copilot Jupyter tools
     from .notebook_tools import (
         CreateJupyterNotebookTool, EditNotebookTool, RunNotebookCellTool,
         GetNotebookSummaryTool, ReadNotebookCellOutputTool,
     )
-    reg.register_many([
+    _register_many_if_missing(reg, [
         CreateJupyterNotebookTool(), EditNotebookTool(), RunNotebookCellTool(),
         GetNotebookSummaryTool(), ReadNotebookCellOutputTool(),
     ])
 
-    # ═══════════════════════════════════════════════════════════════
-    # PHASE 12 — Copilot Terminal tools (6 more)
-    # ═══════════════════════════════════════════════════════════════
+    # 1k. Copilot Terminal tools
     from .terminal_tools import (
         GetTerminalOutputTool, SendToTerminalTool, KillTerminalTool,
         TerminalSelectionTool, TerminalLastCommandTool,
         CreateAndRunTaskTool, GetTaskOutputTool,
     )
-    reg.register_many([
+    _register_many_if_missing(reg, [
         GetTerminalOutputTool(), SendToTerminalTool(), KillTerminalTool(),
         TerminalSelectionTool(), TerminalLastCommandTool(),
         CreateAndRunTaskTool(), GetTaskOutputTool(),
     ])
 
-    # ═══════════════════════════════════════════════════════════════
-    # PHASE 13 — Copilot VS Code tools (4 more)
-    # ═══════════════════════════════════════════════════════════════
+    # 1l. Copilot VS Code tools
     from .vscode_tools import GetVSCodeAPITool, InstallExtensionTool, RunVSCodeCommandTool, CreateNewWorkspaceTool
-    reg.register_many([GetVSCodeAPITool(), InstallExtensionTool(), RunVSCodeCommandTool(), CreateNewWorkspaceTool()])
+    _register_many_if_missing(reg, [GetVSCodeAPITool(), InstallExtensionTool(), RunVSCodeCommandTool(), CreateNewWorkspaceTool()])
 
-    # ═══════════════════════════════════════════════════════════════
-    # PHASE 14 — Copilot Core tools (7)
-    # ═══════════════════════════════════════════════════════════════
+    # 1m. Copilot Core tools
     from .core_tools import (
         AskQuestionsTool, ConfirmationTool, ReviewPlanTool,
         SetArtifactRulesTool, SetArtifactsTool, TestFailureTool,
     )
-    reg.register_many([
+    _register_many_if_missing(reg, [
         AskQuestionsTool(), ConfirmationTool(), ReviewPlanTool(),
         SetArtifactRulesTool(), SetArtifactsTool(), TestFailureTool(),
     ])
 
+    copilot_count = reg.tool_count
+    logger.info(f"Copilot: {copilot_count} tools registered")
+
+    # ═══════════════════════════════════════════════════════════════
+    # PHASE 2 — Codex fallback tools (only if no Copilot equivalent)
+    # ═══════════════════════════════════════════════════════════════
+    from tools.codex.tool_classes import CODEX_TOOL_CLASSES
+    codex_added = 0
+    for cls in CODEX_TOOL_CLASSES:
+        tool = cls()
+        if _register_if_missing(reg, tool):
+            codex_added += 1
+    if codex_added > 0:
+        logger.info(f"Codex: {codex_added} fallback tools (no Copilot equivalent)")
+
+    # ═══════════════════════════════════════════════════════════════
+    # PHASE 3 — Grok-specific tools (SpaceXAI grok-build port)
+    # ═══════════════════════════════════════════════════════════════
+    try:
+        from tools.grok.register import register_all_grok_tools
+        grok_added = register_all_grok_tools()
+        if grok_added:
+            logger.info(f"Grok: {grok_added} tools registered")
+    except ImportError:
+        logger.debug("Grok tools not available")
+
     _REGISTERED = True
     total = reg.tool_count
-    logger.info(f"MEGA-REGISTRY: {total} tools across Codex + Copilot")
+    logger.info(f"MEGA-REGISTRY: {total} tools across Copilot + Codex + Grok")
     return total
 
 

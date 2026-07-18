@@ -143,10 +143,23 @@ def _get_memory_value(data: dict, key: str) -> Any:
 # ── Web Tools ────────────────────────────────────────────────────────
 
 class WebSearchTool(WebTool):
+    """Web search and URL fetch tool.
+
+    Uses curl subprocess for real browser-like fetching (handles JS-heavy sites
+    and anti-bot protection better than urllib). For search, tries Google News
+    RSS first, then falls back to DuckDuckGo HTML.
+    """
+
     tool_name = "web_search"
     tool_reference_name = "fetchWebpage"
     display_name = "Web Search / Fetch"
     deferred = True
+
+    CURL_UA = (
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+        "AppleWebKit/537.36 (KHTML, like Gecko) "
+        "Chrome/131.0.0.0 Safari/537.36"
+    )
 
     tool_schema = {
         "type": "object",
@@ -158,7 +171,7 @@ class WebSearchTool(WebTool):
             },
             "max_results": {
                 "type": "number",
-                "description": "Max results. Default: 3.",
+                "description": "Max results. Default: 5.",
             },
             "search_mode": {
                 "type": "string",
@@ -168,9 +181,14 @@ class WebSearchTool(WebTool):
         },
     }
 
+    # ══════════════════════════════════════════════════════════════════
+    # Main invoke
+    # ══════════════════════════════════════════════════════════════════
+
     async def invoke(self, args: dict[str, Any], context: ToolContext) -> ToolResult:
-        query = args.get("query", "")
+        query = args.get("query", "").strip()
         mode = args.get("search_mode", "auto")
+        max_results = int(args.get("max_results", 5))
 
         if not query:
             return ToolResult.fail("query is required")
@@ -183,108 +201,253 @@ class WebSearchTool(WebTool):
         if mode == "url":
             return await self._fetch_url(query)
         else:
-            return await self._web_search(query)
+            return await self._web_search(query, max_results)
+
+    # ══════════════════════════════════════════════════════════════════
+    # URL Fetch — curl primary, httpx fallback
+    # ══════════════════════════════════════════════════════════════════
+
+    def _fetch_with_curl(self, url: str, timeout: int = 20) -> tuple[str, str, int]:
+        """Fetch a URL using curl subprocess. Returns (body, final_url, size)."""
+        import subprocess as _sp
+        r = _sp.run([
+            'curl', '-s', '-L', '--max-time', str(timeout),
+            '-H', f'User-Agent: {self.CURL_UA}',
+            '-H', 'Accept: text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+            '-H', 'Accept-Language: en-US,en;q=0.9',
+            '-H', 'Cache-Control: no-cache',
+            url,
+        ], capture_output=True, timeout=timeout + 5)
+
+        if r.returncode != 0:
+            err = r.stderr.decode('utf-8', errors='replace')
+            raise RuntimeError(f"curl error {r.returncode}: {err[:200]}")
+
+        raw = r.stdout
+        text = raw.decode('utf-8', errors='replace')
+        size = len(raw)
+        return text, url, size
 
     async def _fetch_url(self, url: str) -> ToolResult:
+        """Fetch a URL — curl first, then httpx fallback."""
+        import html as _html
+        import re as _re
+
+        body = ""
+        final_url = url
+
+        # Try curl first
         try:
-            req = urllib.request.Request(
-                url, headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"}
-            )
-            with urllib.request.urlopen(req, timeout=15) as resp:
-                content_type = resp.headers.get("Content-Type", "")
-                data = resp.read()
+            body, final_url, _ = self._fetch_with_curl(url)
+        except Exception:
+            # Fallback: httpx
+            try:
+                import httpx
+                async with httpx.AsyncClient(timeout=20, follow_redirects=True, headers={
+                    "User-Agent": self.CURL_UA,
+                    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+                    "Accept-Language": "en-US,en;q=0.9",
+                }) as client:
+                    resp = await client.get(url)
+                    body = resp.text
+                    final_url = str(resp.url)
+            except Exception as e:
+                return ToolResult.fail(f"Fetch failed: {e}")
 
-            if "text/html" in content_type:
-                text = _html_to_text(data.decode("utf-8", errors="replace"))
-            else:
-                text = data.decode("utf-8", errors="replace")
+        if not body:
+            return ToolResult.fail("Empty response body")
 
-            # Truncate
-            if len(text) > 8000:
-                text = text[:8000] + "\n[... truncated ...]"
-            return ToolResult.ok(content=text, url=url)
+        # Extract title
+        title = ''
+        title_match = _re.search(r'<title[^>]*>([^<]+)</title>', body, _re.IGNORECASE)
+        if title_match:
+            title = _html.unescape(title_match.group(1).strip())
 
-        except Exception as e:
-            return ToolResult.fail(f"Error fetching URL: {e}")
+        # Extract text
+        text = _html_to_text_robust(body, 8000)
 
-    async def _web_search(self, query: str) -> ToolResult:
-        # Use DuckDuckGo HTML as a simple search fallback
+        result = (
+            f"URL: {url}\n"
+            f"Title: {title or '(no title)'}\n"
+            f"{'-'*40}\n"
+            f"{text}"
+        )
+        return ToolResult.ok(content=result, url=url, title=title)
+
+    # ══════════════════════════════════════════════════════════════════
+    # Web Search — Google News RSS primary, DDG HTML fallback
+    # ══════════════════════════════════════════════════════════════════
+
+    async def _web_search(self, query: str, max_results: int = 5) -> ToolResult:
+        """Search the web — Google News RSS first, then DDG HTML fallback."""
+        import html as _html
+        import re as _re
+        from urllib.parse import quote_plus
+
+        results: list[str] = []
+
+        # ── Primary: Google News RSS ──────────────────────────────────
         try:
-            encoded = urllib.parse.quote(query)
-            search_url = f"https://html.duckduckgo.com/html/?q={encoded}"
-            req = urllib.request.Request(
-                search_url, headers={"User-Agent": "Mozilla/5.0"}
+            rss_url = (
+                f"https://news.google.com/rss/search?"
+                f"q={quote_plus(query)}&hl=en-US&gl=US&ceid=US:en"
             )
-            with urllib.request.urlopen(req, timeout=15) as resp:
-                html = resp.read().decode("utf-8", errors="replace")
+            rss_body, _, _ = self._fetch_with_curl(rss_url)
 
-            # Extract result snippets
-            results = _extract_ddg_results(html)
-            if not results:
-                return ToolResult.ok(content=f"No results found for: {query}")
+            items = _re.findall(r'<item>(.*?)</item>', rss_body, _re.DOTALL)
+            for item in items[:max_results]:
+                t = _re.search(r'<title>(.*?)</title>', item)
+                l = _re.search(r'<link>(.*?)</link>', item)
+                d = _re.search(r'<description>(.*?)</description>', item)
+                title_text = _html.unescape(_re.sub(r'<[^>]+>', '', t.group(1).strip())) if t else ''
+                link_text = l.group(1).strip() if l else ''
+                desc_text = _html.unescape(_re.sub(r'<[^>]+>', '', d.group(1).strip())) if d else ''
+                if title_text:
+                    results.append(
+                        f"  {len(results)+1}. {title_text[:150]}\n"
+                        f"     {link_text}\n"
+                        f"     {desc_text[:250]}"
+                    )
+        except Exception:
+            pass
 
-            lines = [f"Web search results for: {query}", ""]
-            for i, r in enumerate(results[:5], 1):
-                lines.append(f"{i}. {r['title']}")
-                lines.append(f"   {r['snippet'][:200]}")
-                lines.append(f"   {r['url']}")
-                lines.append("")
+        if len(results) >= max_results:
+            return ToolResult.ok(
+                content=(
+                    f"Search: '{query}' (Google News)\n"
+                    f"Results: {len(results)}\n"
+                    f"{'-'*40}\n" + "\n".join(results)
+                ),
+                query=query, result_count=len(results), source="google_news_rss",
+            )
 
-            return ToolResult.ok(content="\n".join(lines), query=query, result_count=len(results))
+        # ── Fallback: DuckDuckGo HTML ──────────────────────────────────
+        try:
+            import httpx
+            ddg_url = f"https://html.duckduckgo.com/html/?q={quote_plus(query)}"
+            async with httpx.AsyncClient(timeout=15, follow_redirects=True, headers={
+                "User-Agent": self.CURL_UA,
+                "Accept": "text/html,application/xhtml+xml",
+                "Accept-Language": "en-US,en;q=0.9",
+            }) as client:
+                resp = await client.get(ddg_url)
+                ddg_html = resp.text
 
-        except Exception as e:
-            return ToolResult.fail(f"Error searching web: {e}")
+            ddg_results = _extract_ddg_results_robust(ddg_html, max_results - len(results))
+            for r in ddg_results:
+                results.append(
+                    f"  {len(results)+1}. {r['title'][:150]}\n"
+                    f"     {r['url']}\n"
+                    f"     {r['snippet'][:250]}"
+                )
+        except Exception:
+            pass
+
+        if not results:
+            return ToolResult.ok(
+                content=(
+                    f"Search: '{query}'\n"
+                    f"No results found. Try a different query or use search_mode='url' "
+                    f"to fetch a specific page."
+                ),
+                query=query,
+            )
+
+        return ToolResult.ok(
+            content=(
+                f"Search: '{query}'\n"
+                f"Results: {len(results)}\n"
+                f"{'-'*40}\n" + "\n".join(results)
+            ),
+            query=query, result_count=len(results),
+        )
 
 
-def _html_to_text(html: str) -> str:
+# ══════════════════════════════════════════════════════════════════════════════
+# Robust HTML-to-Text — curl-aware, handles malformed HTML
+# ══════════════════════════════════════════════════════════════════════════════
+
+def _html_to_text_robust(html: str, max_len: int = 8000) -> str:
+    """Extract readable text from HTML. Handles malformed HTML gracefully."""
+    import re as _re
+    from html.parser import HTMLParser
+
     class _Stripper(HTMLParser):
         def __init__(self):
             super().__init__()
-            self.text = []
-            self.skip = False
+            self.parts: list[str] = []
+            self.skip_depth = 0
 
         def handle_starttag(self, tag, attrs):
-            if tag in ("script", "style", "noscript"):
-                self.skip = True
+            if tag in ('script', 'style', 'noscript'):
+                self.skip_depth += 1
+            elif tag in ('p', 'br', 'li', 'div', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
+                         'tr', 'article', 'section', 'header', 'footer', 'nav', 'main'):
+                self.parts.append('\n')
 
         def handle_endtag(self, tag):
-            if tag in ("script", "style", "noscript"):
-                self.skip = False
-            if tag in ("p", "br", "div", "li", "h1", "h2", "h3", "h4", "tr"):
-                self.text.append("\n")
+            if tag in ('script', 'style', 'noscript'):
+                self.skip_depth = max(0, self.skip_depth - 1)
+            elif tag in ('p', 'br', 'li', 'div', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
+                         'tr', 'article', 'section'):
+                self.parts.append('\n')
 
         def handle_data(self, data):
-            if not self.skip:
-                self.text.append(data)
+            if self.skip_depth == 0:
+                stripped = data.strip()
+                if stripped:
+                    self.parts.append(stripped + ' ')
 
     s = _Stripper()
-    s.feed(html)
-    text = "".join(s.text)
-    # Collapse whitespace
-    text = re.sub(r"\n{3,}", "\n\n", text)
-    text = re.sub(r"[ \t]+", " ", text)
-    return text.strip()
+    try:
+        s.feed(html)
+    except Exception:
+        pass
+    text = ''.join(s.parts)
+    text = _re.sub(r'\n{3,}', '\n\n', text)
+    text = _re.sub(r'[ \t]{2,}', ' ', text)
+    text = text.strip()
+    return text[:max_len] + ('...[truncated]' if len(text) > max_len else '')
 
 
-def _extract_ddg_results(html: str) -> list[dict]:
-    results = []
-    # Simple regex extraction for DDG HTML results
-    for match in re.finditer(
-        r'<a[^>]*class="result__a"[^>]*href="([^"]*)"[^>]*>(.*?)</a>.*?<a[^>]*class="result__snippet"[^>]*>(.*?)</a>',
-        html, re.DOTALL | re.IGNORECASE,
+def _extract_ddg_results_robust(html: str, max_results: int = 5) -> list[dict]:
+    """Extract search results from DuckDuckGo HTML with multiple fallback patterns."""
+    import re as _re
+    results: list[dict] = []
+
+    # Pattern 1: DDG classic result__a / result__snippet
+    for match in _re.finditer(
+        r'<a[^>]*class="[^"]*result__a[^"]*"[^>]*href="([^"]+)"[^>]*>(.*?)</a>',
+        html, _re.DOTALL | _re.IGNORECASE,
     ):
-        results.append({
-            "url": match.group(1),
-            "title": re.sub(r"<[^>]+>", "", match.group(2)).strip(),
-            "snippet": re.sub(r"<[^>]+>", "", match.group(3)).strip(),
-        })
+        title = _re.sub(r'<[^>]+>', '', match.group(2)).strip()
+        title = title.replace('&amp;', '&').replace('&#x27;', "'")
+        url = match.group(1).replace('&amp;', '&')
+        # Decode DDG redirect
+        if 'uddg=' in url:
+            from urllib.parse import unquote
+            url = unquote(url.split('uddg=')[-1].split('&')[0].split('&amp;')[0])
+        results.append({"url": url, "title": title, "snippet": ""})
+        if len(results) >= max_results:
+            return results
+
+    # Pattern 2: Generic link extraction (DDG modern layout)
+    for match in _re.finditer(
+        r'<a[^>]*href="(https?://[^"]+)"[^>]*>(.{10,250}?)</a>',
+        html, _re.DOTALL | _re.IGNORECASE,
+    ):
+        url = match.group(1)
+        title = _re.sub(r'<[^>]+>', '', match.group(2)).strip()
+        if any(skip in url.lower() for skip in
+               ('duckduckgo.com', 'duck.com', '/l/?', 'ad.', 'doubleclick', 'google.com/maps')):
+            continue
+        if len(title) < 10:
+            continue
+        results.append({"url": url, "title": title, "snippet": ""})
+        if len(results) >= max_results:
+            return results
+
     return results
-
-
-import urllib.parse
-
-
-# ── Utility Tools ────────────────────────────────────────────────────
 
 class CurrentTimeTool(ReadOnlyTool):
     tool_name = "current_time"

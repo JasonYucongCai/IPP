@@ -5,7 +5,9 @@ A Flask web server that provides:
   1. A REST API for the AI agent, tools, scheduler, and config
   2. A single-page application (SPA) at the root route
 
-Supports both Codex (legacy) and Copilot (enhanced) engines.
+IPP Architecture:
+  All engines accessed via ACP (agents/api) — no direct imports.
+  All tools accessed via MCP (tools/api) — per-engine catalog supported.
 """
 
 import json
@@ -19,12 +21,13 @@ from flask import Flask, request, jsonify, Response
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from config import Config
-from agents.api import CodexEngine, get_engine_registry
+from agents.api import resolve_engine, get_engine_registry, ENGINE_DEFAULTS, list_engines
 from tools.api import (
     tool_read_file, tool_write_file, tool_list_directory,
     tool_shell_command, tool_search_files, tool_grep_search,
     get_plans, get_sub_agents, get_pending_questions,
     list_all_tools, get_tool_catalog,
+    get_engine_tool_defs, get_engine_tool_count,
 )
 from chat_history.api import TaskScheduler, get_project_manager, ContextManager
 from knowledge_graph.api import get_knowledge_graph
@@ -45,44 +48,48 @@ _agent_engine_types: dict[str, str] = {}
 _agent_lock = threading.RLock()
 
 def _get_agent(session_key: str = "_default", engine_type: str = None):
-    """Get or create an engine for the given session key.
+    """Get or create an IPP engine for the given session.
 
-    engine_type: any ID registered in get_engine_registry().
-                 None = uses stored preference, then default.
+    If engine_type differs from the stored type, destroys the old agent
+    and creates a new one with the correct preset.
     """
     key = session_key or "_default"
-    reg = get_engine_registry()
     with _agent_lock:
+        # If engine_type is explicitly provided and differs from stored, switch
         if engine_type is not None:
-            et = engine_type
-            _agent_engine_types[key] = et
+            stored_type = _agent_engine_types.get(key, "")
+            if stored_type and stored_type != engine_type:
+                if key in _agents:
+                    old_agent = _agents.pop(key)
+                    if hasattr(old_agent, 'reset'):
+                        old_agent.reset()
+            _agent_engine_types[key] = engine_type
         else:
-            et = _agent_engine_types.get(key, reg.default_id)
+            engine_type = _agent_engine_types.get(key, get_engine_registry().default_id)
 
         if key not in _agents:
-            engine = reg.create(engine_id=et, mode="agent", autopilot=False)
+            engine = resolve_engine(engine_id=engine_type, mode="agent")
             _agents[key] = engine
-            _agent_engine_types[key] = et
             tc = getattr(engine, 'tool_count', '?')
-            print(f"[SESSION] Created agent for: {key} (engine={et}, tools={tc})", flush=True)
+            print(f"[SESSION] Created agent for: {key} (engine={engine_type}, tools={tc})", flush=True)
         return _agents[key]
 
 def _get_agent_engine_type(session_key: str = "_default") -> str:
+    """Get current engine type for a session (ACP query)."""
     return _agent_engine_types.get(session_key or "_default",
                                    get_engine_registry().default_id)
 
 def _switch_engine(session_key: str, engine_type: str) -> dict:
-    """Switch engine type for a session (destroys old agent, creates new)."""
+    """Switch engine type for a session. ACP-level operation."""
     key = session_key or "_default"
     reg = get_engine_registry()
     if not reg.get(engine_type):
-        return {"status": "error", "error": f"Unknown engine: {engine_type!r}",
+        return {"status": "error",
+                "error": f"Unknown engine: {engine_type!r}",
                 "available": [e.id for e in reg.list_enabled()]}
 
     with _agent_lock:
         old_et = _agent_engine_types.get(key, reg.default_id)
-        if key in _agents:
-            del _agents[key]
         new_agent = _get_agent(key, engine_type)
         tc = getattr(new_agent, 'tool_count', '?')
         return {
@@ -90,7 +97,8 @@ def _switch_engine(session_key: str, engine_type: str) -> dict:
             "previous": old_et,
             "current": engine_type,
             "tool_count": tc,
-            "message": f"Switched from {old_et} to {engine_type} engine. Conversation has been reset.",
+            "message": f"Switched from {old_et} to {engine_type} engine. "
+                       f"Conversation has been reset.",
         }
 
 # Default agent (first registered engine)
@@ -134,6 +142,7 @@ def api_chat():
 
     session_key = data.get("session_key", "_default")
     engine_type = data.get("engine_type")
+    # If engine_type specified, use it (ACP resolve with correct preset)
     agent = _get_agent(session_key, engine_type)
 
     steps = []
@@ -181,14 +190,14 @@ def api_reset():
 
 @app.route("/api/engine", methods=["GET"])
 def api_engine_get():
-    """Return all registered engines."""
+    """Return all registered engines via IPP ACP discovery."""
     reg = get_engine_registry()
     session_key = request.args.get("session_key", "_default")
-    current = _get_agent_engine_type(session_key)
+    current = _agent_engine_types.get(session_key, reg.default_id)
     return jsonify({
         "current": current,
         "default": reg.default_id,
-        "engines": reg.list_api(),
+        "engines": list_engines(),
     })
 
 

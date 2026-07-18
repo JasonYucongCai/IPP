@@ -37,6 +37,7 @@ help_text()
 | `/help` | Show all commands |
 | `/config` | Display config (API key masked) |
 | `/reset` | Clear conversation history |
+| `/engine <id>` | Switch engine (copilot/codex/grok/claude) |
 | `/files` | List workspace files |
 | `/read <path>` | Read a file directly |
 | `/run <cmd>` | Run a shell command directly |
@@ -44,11 +45,26 @@ help_text()
 | `/schedule add <type> <name> <val> <desc>` | Add recurring task |
 | `/schedule remove <name>` | Remove a task |
 | `/schedule start` | Start background scheduler |
+| `/kg` | Open knowledge graph |
+| `/ref` | Open reference papers |
 | `/quit` | Exit |
+
+## Engines Supported
+
+The CLI uses the IPP ACP layer (`agents/api.py`). All 4 engines are available:
+
+| Engine | CLI Switch | Preset |
+|--------|-----------|--------|
+| ⚡ Copilot | `/engine copilot` | Default (86 tools) |
+| 🛠 Codex | `/engine codex` | Legacy (19 tools) |
+| 🚀 Grok | `/engine grok` | grok-build (42 tools) |
+| 🧠 Claude | `/engine claude` | claude-full (42 tools) |
 
 ## Dependencies
 
-- `agents/codex/api.py` — CodexEngine for AI chat
-- `tools/codex/api.py` — Direct tool access for /read, /files, /run commands
+- `agents/api.py` — ACP engine resolver (`resolve_engine()`)
+- `tools/api.py` — MCP tool dispatch + per-engine tool catalog
 - `chat_history/api.py` — TaskScheduler for /schedule commands
+- `knowledge_graph/api.py` — KGP for /kg
+- `reference/api.py` — RP for /ref
 - `config.py` — Central configuration

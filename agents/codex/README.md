@@ -1,8 +1,10 @@
-# agents/codex/ — Codex Agent Engine
+# agents/codex/ — Codex Agent Engine (Legacy)
 
 ## Purpose
 
-The core agentic loop powering Codex Local. This module contains the production-grade AI agent that calls tools autonomously to complete user tasks.
+The original Codex agent engine — the first engine built for Codex Local. Uses a flat
+19-tool architecture with a fixed system prompt. Maintained for backward compatibility.
+For new development, prefer Copilot, Grok, or Claude engines.
 
 ## Architecture
 
@@ -20,6 +22,14 @@ engine.py       ← CodexEngine: agentic loop, system prompt, context compaction
 | `ToolCallEvent` | Dataclass emitted during streaming — carries tool call args, results, text, errors |
 | `ApprovalDecision` | Enum for session-scoped approval caching (APPROVED/DENIED/PENDING) |
 | `TurnContext` | Per-turn state: turn ID, tools called, token usage, approvals |
+
+## Tool Count: 19
+
+All 19 tools are flat function-based implementations in `tools/codex/tools.py`:
+`shell_command`, `read_file`, `write_file`, `list_directory`, `search_files`,
+`grep_search`, `apply_patch`, `view_image`, `current_time`, `plan`,
+`request_user_input`, `spawn_agent`, `wait_agent`, `list_agents`, `cancel_agent`,
+`send_notification`, `memory_read`, `memory_write`, `web_search`.
 
 ## Public API
 

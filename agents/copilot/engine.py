@@ -109,6 +109,7 @@ class CodexEngine:
     COMPACT_THRESHOLD: int = 150_000             # chars
     MAX_CONTEXT: int = 1_000_000                  # DeepSeek V4 1M
     TRUNCATE_OLD_TOOL_CHARS: int = 300
+    CURRENT_ROUND_MAX_RESULT_CHARS: int = 20_000  # Full result for current round
     DEFAULT_MODE: AgentMode = AgentMode.AGENT
 
     def __init__(
@@ -242,6 +243,9 @@ class CodexEngine:
         self._turn = TurnContext()
         self._rounds_used = 0
 
+        # ── Truncate old tool results from previous turns ──────────
+        self._truncate_old_tool_results()
+
         # ── Pre-compact if needed ──────────────────────────────────
         if self.summarizer.needs_compaction(self.messages):
             self.messages = self.summarizer.compact(self.messages)
@@ -350,15 +354,22 @@ class CodexEngine:
                         "tool_call_id": tc.id,
                     })
 
-                # Add tool results to messages (truncated)
+                # Add tool results to messages (full content for current round)
                 for tcd in tool_calls_data:
-                    truncated = str(tcd["result"])[:self.TRUNCATE_OLD_TOOL_CHARS]
-                    if len(tcd["result"]) > self.TRUNCATE_OLD_TOOL_CHARS:
-                        truncated += "...[truncated]"
+                    result_str = str(tcd["result"])
+                    # Guard against empty results
+                    if not result_str or not result_str.strip():
+                        result_str = f"[Tool '{tcd['name']}' completed with no output]"
+                    # Cap at a reasonable max for this round
+                    if len(result_str) > self.CURRENT_ROUND_MAX_RESULT_CHARS:
+                        result_str = (
+                            result_str[:self.CURRENT_ROUND_MAX_RESULT_CHARS]
+                            + f"\n...[truncated at {self.CURRENT_ROUND_MAX_RESULT_CHARS} chars]"
+                        )
                     self.messages.append({
                         "role": "tool",
                         "tool_call_id": tcd["tool_call_id"],
-                        "content": truncated,
+                        "content": result_str,
                     })
 
                 # If task_complete was called, stop the loop
@@ -434,6 +445,20 @@ class CodexEngine:
             autopilot_enabled=(self.mode == AgentMode.AGENT),
         )
         return self.prompt_assembler.build(ctx)
+
+    # ── Context Management ──────────────────────────────────────
+
+    def _truncate_old_tool_results(self) -> None:
+        """Truncate tool results from previous turns to save context."""
+        keep_recent = 5
+        for i, msg in enumerate(self.messages):
+            if msg["role"] == "tool" and i < len(self.messages) - keep_recent:
+                content = str(msg.get("content", ""))
+                if len(content) > self.TRUNCATE_OLD_TOOL_CHARS:
+                    self.messages[i]["content"] = (
+                        content[:self.TRUNCATE_OLD_TOOL_CHARS]
+                        + f"...[{len(content)} total chars, truncated]"
+                    )
 
     def _get_workspace_root(self) -> str:
         """Get the workspace root directory."""

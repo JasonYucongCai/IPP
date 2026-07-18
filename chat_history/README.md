@@ -54,5 +54,6 @@ scheduler.start()
 ## Dependencies
 
 - `config.py` — Workspace root for directory creation
-- `agents/codex/api.py` — CodexEngine (via factory callback, not direct import)
+- `agents/api.py` — ACP engine resolver (via factory callback, works with all 4 engines)
+- `knowledge_graph/api.py` — KGP for persisting graph state
 - `schedule` package — Cron-like scheduling library

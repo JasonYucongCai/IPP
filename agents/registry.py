@@ -239,3 +239,57 @@ def _register_builtin_engines(reg: EngineRegistry) -> None:
         )
     except ImportError as e:
         logger.warning(f"Codex engine not available: {e}")
+
+    # ── Grok engine (SpaceXAI grok-build integration) ──────────────
+    try:
+        from agents.grok.engine import create_engine as _create_grok
+        reg.register(
+            "grok",
+            EngineInfo(
+                id="grok",
+                name="Grok",
+                description="SpaceXAI Grok engine — goal tracking, plan mode, toolset presets, two-pass compaction",
+                tool_count=71,  # 63 base + 8 grok-specific
+                icon="🚀",
+                mode_support=["ask", "edit", "agent", "plan"],
+                autopilot_support=True,
+                metadata={
+                    "presets": ["grok", "codex", "explore", "plan", "orchestrator", "concise", "ask"],
+                    "features": ["goal_tracking", "plan_mode", "todo_reminders", "two_pass_compaction", "toolset_presets"],
+                },
+            ),
+            lambda **kw: _create_grok(
+                mode=kw.get("mode", "agent"),
+                autopilot=kw.get("autopilot", False),
+                preset=kw.get("preset", "grok"),
+            ),
+        )
+    except ImportError as e:
+        logger.warning(f"Grok engine not available: {e}")
+
+    # ── Claude engine (Anthropic Claude Code integration) ──────────
+    try:
+        from agents.claude.engine import create_engine as _create_claude
+        reg.register(
+            "claude",
+            EngineInfo(
+                id="claude",
+                name="Claude",
+                description="Anthropic Claude Code engine — CLAUDE.md memory, 6 permission modes, hook system, compaction",
+                tool_count=69,  # 63 base + 6 claude-specific
+                icon="🧠",
+                mode_support=["ask", "edit", "agent", "plan"],
+                autopilot_support=True,
+                metadata={
+                    "presets": ["claude", "claude-explore", "claude-plan", "claude-agent", "claude-edit", "claude-orchestrator"],
+                    "features": ["claude_md_memory", "permission_modes", "hook_system", "context_compaction", "toolset_presets"],
+                },
+            ),
+            lambda **kw: _create_claude(
+                mode=kw.get("mode", "agent"),
+                autopilot=kw.get("autopilot", False),
+                preset=kw.get("preset", "claude"),
+            ),
+        )
+    except ImportError as e:
+        logger.warning(f"Claude engine not available: {e}")

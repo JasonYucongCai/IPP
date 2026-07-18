@@ -1,8 +1,10 @@
-# mcp/ — Model Context Protocol Client
+# mcp/ — Model Context Protocol (MCP) Client
 
 ## Purpose
 
-JSON-RPC 2.0 client for connecting to MCP-compatible external tool servers over stdio. Enables the agent to use tools from external processes (filesystem servers, database servers, etc.).
+JSON-RPC 2.0 client for connecting to MCP-compatible external tool servers over stdio.
+Part of the IPP protocol ecosystem: MCP tools are IPPs that any engine (Copilot, Codex,
+Grok, Claude) can discover and call through the unified ToolRegistry.
 
 ## Architecture
 
@@ -10,22 +12,25 @@ JSON-RPC 2.0 client for connecting to MCP-compatible external tool servers over 
 api.py      ← PUBLIC interface (import from here)
 __init__.py ← Package init
 client.py   ← MCPClient: connect_and_register(), disconnect()
+discovery.py ← McpDiscovery: server discovery from workspace configs
 ```
 
 ## Key Classes
 
 | Class | Role |
 |-------|------|
-| `MCPClient` | Static methods for connecting/disconnecting MCP servers over stdio |
+| `MCPClient` | JSON-RPC 2.0 stdio client — connect, list tools, call tools, disconnect |
+| `McpDiscovery` | Scans workspace for `.mcp.json` and discovers available servers |
+| `McpServerDefinition` | Dataclass for MCP server configuration (command, args, env) |
 
 ## Public API
 
 ```python
-from mcp.api import MCPClient
+from mcp.api import MCPClient, McpDiscovery
 
-# Connect to an MCP server and register its tools with the engine
+# Connect to an MCP server and register its tools with any engine
 result = MCPClient.connect_and_register(
-    engine,                              # CodexEngine instance
+    engine,                              # Any engine (Copilot, Codex, Grok, Claude)
     name="filesystem",                   # Logical name (used in tool prefix)
     command="npx -y @modelcontextprotocol/server-filesystem /tmp",
 )
@@ -45,6 +50,15 @@ MCPClient.disconnect(engine, name="filesystem")
 3. tools/call     → Invoke a tool with arguments (called by execute_tool)
 ```
 
+## IPP Integration
+
+MCP is the Model Context Protocol layer in the IPP stack:
+- **MCP → tools/api.py** — Tools are registered in the global ToolRegistry
+- **ACP → agents/api.py** — Engines discover tools via `get_engine_tools()`
+- **KGP → knowledge_graph/api.py** — Knowledge graph queries
+- **RP → reference/api.py** — Reference paper management
+
 ## Dependencies
 
-- `tools/codex/api.py` — TOOL_MAP (lazy import for handler registration)
+- `tools/api.py` — ToolRegistry for registration (lazy import)
+- `agents/api.py` — Any IPP engine supports MCP tool loading
