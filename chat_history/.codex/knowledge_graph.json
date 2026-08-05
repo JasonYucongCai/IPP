@@ -1,0 +1,1053 @@
+{
+  "version": "1.0",
+  "exported_at": "2026-07-15T19:07:11.875876",
+  "nodes": [
+    {
+      "id": "ai",
+      "type": "concept",
+      "label": "Artificial Intelligence",
+      "properties": {
+        "field": "computer_science",
+        "subfields": "ML, NLP, CV, Robotics"
+      },
+      "created_at": "2026-07-15T19:07:11.871133",
+      "updated_at": "2026-07-15T19:07:11.871133"
+    },
+    {
+      "id": "machine_learning",
+      "type": "concept",
+      "label": "Machine Learning",
+      "properties": {
+        "paradigm": "supervised, unsupervised, reinforcement"
+      },
+      "created_at": "2026-07-15T19:07:11.871260",
+      "updated_at": "2026-07-15T19:07:11.871260"
+    },
+    {
+      "id": "deep_learning",
+      "type": "concept",
+      "label": "Deep Learning",
+      "properties": {
+        "architecture": "neural_networks",
+        "key_innovation": "backpropagation"
+      },
+      "created_at": "2026-07-15T19:07:11.871376",
+      "updated_at": "2026-07-15T19:07:11.871376"
+    },
+    {
+      "id": "large_language_model",
+      "type": "model",
+      "label": "Large Language Model (LLM)",
+      "properties": {
+        "examples": "GPT-4, DeepSeek V4, Claude, LLaMA",
+        "context_window": "up to 1M tokens"
+      },
+      "created_at": "2026-07-15T19:07:11.871498",
+      "updated_at": "2026-07-15T19:07:11.871498"
+    },
+    {
+      "id": "deepseek",
+      "type": "model",
+      "label": "DeepSeek V4",
+      "properties": {
+        "provider": "DeepSeek",
+        "context": "1M tokens",
+        "models": "deepseek-v4-pro, deepseek-v4-flash"
+      },
+      "created_at": "2026-07-15T19:07:11.871570",
+      "updated_at": "2026-07-15T19:07:11.871570"
+    },
+    {
+      "id": "transformer",
+      "type": "architecture",
+      "label": "Transformer",
+      "properties": {
+        "introduced": "2017",
+        "paper": "Attention Is All You Need",
+        "key_components": "self-attention, multi-head attention, feed-forward"
+      },
+      "created_at": "2026-07-15T19:07:11.871617",
+      "updated_at": "2026-07-15T19:07:11.871617"
+    },
+    {
+      "id": "retrieval_augmented_generation",
+      "type": "technique",
+      "label": "Retrieval-Augmented Generation (RAG)",
+      "properties": {
+        "benefit": "grounded responses, reduced hallucination"
+      },
+      "created_at": "2026-07-15T19:07:11.871655",
+      "updated_at": "2026-07-15T19:07:11.871655"
+    },
+    {
+      "id": "mcp",
+      "type": "protocol",
+      "label": "Model Context Protocol",
+      "properties": {
+        "purpose": "standardized tool access for LLMs",
+        "transport": "stdio, SSE",
+        "version": "2024-11-05"
+      },
+      "created_at": "2026-07-15T19:07:11.871693",
+      "updated_at": "2026-07-15T19:07:11.871693"
+    },
+    {
+      "id": "protein",
+      "type": "concept",
+      "label": "Protein",
+      "properties": {
+        "function": "building blocks of life",
+        "structure_levels": "primary, secondary, tertiary, quaternary"
+      },
+      "created_at": "2026-07-15T19:07:11.871763",
+      "updated_at": "2026-07-15T19:07:11.871763"
+    },
+    {
+      "id": "protein_folding",
+      "type": "concept",
+      "label": "Protein Folding",
+      "properties": {
+        "challenge": "predicting 3D structure from amino acid sequence",
+        "significance": "determines protein function"
+      },
+      "created_at": "2026-07-15T19:07:11.871822",
+      "updated_at": "2026-07-15T19:07:11.871822"
+    },
+    {
+      "id": "structural_biology",
+      "type": "field",
+      "label": "Structural Biology",
+      "properties": {
+        "methods": "X-ray crystallography, NMR, cryo-EM",
+        "goal": "determine 3D structures of biomolecules"
+      },
+      "created_at": "2026-07-15T19:07:11.871876",
+      "updated_at": "2026-07-15T19:07:11.871876"
+    },
+    {
+      "id": "amino_acid",
+      "type": "concept",
+      "label": "Amino Acid",
+      "properties": {
+        "count": "20 standard",
+        "role": "building blocks of proteins"
+      },
+      "created_at": "2026-07-15T19:07:11.871920",
+      "updated_at": "2026-07-15T19:07:11.871920"
+    },
+    {
+      "id": "gene",
+      "type": "concept",
+      "label": "Gene",
+      "properties": {
+        "function": "encodes proteins",
+        "central_dogma": "DNA -> RNA -> Protein"
+      },
+      "created_at": "2026-07-15T19:07:11.872004",
+      "updated_at": "2026-07-15T19:07:11.872004"
+    },
+    {
+      "id": "dna",
+      "type": "concept",
+      "label": "DNA (Deoxyribonucleic Acid)",
+      "properties": {
+        "structure": "double helix",
+        "discovery": "Watson & Crick, 1953"
+      },
+      "created_at": "2026-07-15T19:07:11.872076",
+      "updated_at": "2026-07-15T19:07:11.872076"
+    },
+    {
+      "id": "rna",
+      "type": "concept",
+      "label": "RNA (Ribonucleic Acid)",
+      "properties": {
+        "types": "mRNA, tRNA, rRNA",
+        "role": "protein synthesis"
+      },
+      "created_at": "2026-07-15T19:07:11.872185",
+      "updated_at": "2026-07-15T19:07:11.872185"
+    },
+    {
+      "id": "drug_discovery",
+      "type": "field",
+      "label": "Drug Discovery",
+      "properties": {
+        "ai_impact": "accelerates target identification and molecule design"
+      },
+      "created_at": "2026-07-15T19:07:11.872257",
+      "updated_at": "2026-07-15T19:07:11.872257"
+    },
+    {
+      "id": "alphafold",
+      "type": "technology",
+      "label": "AlphaFold",
+      "properties": {
+        "developer": "DeepMind (Google)",
+        "version": "AlphaFold, AlphaFold2, AlphaFold3"
+      },
+      "created_at": "2026-07-15T19:07:11.872356",
+      "updated_at": "2026-07-15T19:07:11.872356"
+    },
+    {
+      "id": "alphafold2",
+      "type": "technology",
+      "label": "AlphaFold2",
+      "properties": {
+        "release": "2021",
+        "CASP14": "achieved atomic-level accuracy",
+        "impact": "50-year protein folding problem solved"
+      },
+      "created_at": "2026-07-15T19:07:11.872429",
+      "updated_at": "2026-07-15T19:07:11.872429"
+    },
+    {
+      "id": "alphafold3",
+      "type": "technology",
+      "label": "AlphaFold3",
+      "properties": {
+        "release": "2024",
+        "capability": "protein-ligand, protein-DNA, protein-RNA interactions",
+        "innovation": "diffusion-based architecture"
+      },
+      "created_at": "2026-07-15T19:07:11.872495",
+      "updated_at": "2026-07-15T19:07:11.872495"
+    },
+    {
+      "id": "deepmind",
+      "type": "organization",
+      "label": "DeepMind",
+      "properties": {
+        "parent": "Google",
+        "headquarters": "London, UK",
+        "notable": "AlphaGo, AlphaFold, AlphaZero"
+      },
+      "created_at": "2026-07-15T19:07:11.872548",
+      "updated_at": "2026-07-15T19:07:11.872548"
+    },
+    {
+      "id": "protein_data_bank",
+      "type": "database",
+      "label": "Protein Data Bank (PDB)",
+      "properties": {
+        "content": "200,000+ protein structures",
+        "role": "foundational resource for structural biology"
+      },
+      "created_at": "2026-07-15T19:07:11.872584",
+      "updated_at": "2026-07-15T19:07:11.872584"
+    },
+    {
+      "id": "casp",
+      "type": "competition",
+      "label": "CASP (Critical Assessment of Structure Prediction)",
+      "properties": {
+        "purpose": "biannual protein structure prediction competition",
+        "significance": "gold standard for evaluating methods"
+      },
+      "created_at": "2026-07-15T19:07:11.872624",
+      "updated_at": "2026-07-15T19:07:11.872624"
+    },
+    {
+      "id": "cryo_em",
+      "type": "technique",
+      "label": "Cryo-Electron Microscopy (cryo-EM)",
+      "properties": {
+        "award": "Nobel Prize in Chemistry 2017",
+        "advantage": "visualizes proteins in near-native state"
+      },
+      "created_at": "2026-07-15T19:07:11.872669",
+      "updated_at": "2026-07-15T19:07:11.872669"
+    },
+    {
+      "id": "quantum_computing",
+      "type": "concept",
+      "label": "Quantum Computing",
+      "properties": {
+        "paradigm": "quantum mechanics",
+        "units": "qubits (superposition, entanglement)"
+      },
+      "created_at": "2026-07-15T19:07:11.872758",
+      "updated_at": "2026-07-15T19:07:11.872758"
+    },
+    {
+      "id": "qubit",
+      "type": "concept",
+      "label": "Qubit (Quantum Bit)",
+      "properties": {
+        "property": "superposition, entanglement, interference"
+      },
+      "created_at": "2026-07-15T19:07:11.872825",
+      "updated_at": "2026-07-15T19:07:11.872825"
+    },
+    {
+      "id": "quantum_supremacy",
+      "type": "milestone",
+      "label": "Quantum Supremacy",
+      "properties": {
+        "achieved": "Google Sycamore, 2019",
+        "meaning": "quantum computer solves problem infeasible for classical"
+      },
+      "created_at": "2026-07-15T19:07:11.872873",
+      "updated_at": "2026-07-15T19:07:11.872873"
+    },
+    {
+      "id": "quantum_error_correction",
+      "type": "technique",
+      "label": "Quantum Error Correction",
+      "properties": {
+        "challenge": "fragile qubits require active correction",
+        "approaches": "surface codes, Shor code, Steane code"
+      },
+      "created_at": "2026-07-15T19:07:11.872915",
+      "updated_at": "2026-07-15T19:07:11.872915"
+    },
+    {
+      "id": "qiskit",
+      "type": "framework",
+      "label": "Qiskit",
+      "properties": {
+        "developer": "IBM",
+        "language": "Python",
+        "purpose": "quantum circuit design and simulation"
+      },
+      "created_at": "2026-07-15T19:07:11.872998",
+      "updated_at": "2026-07-15T19:07:11.872998"
+    },
+    {
+      "id": "shors_algorithm",
+      "type": "algorithm",
+      "label": "Shor's Algorithm",
+      "properties": {
+        "purpose": "integer factorization",
+        "implication": "breaks RSA encryption"
+      },
+      "created_at": "2026-07-15T19:07:11.873078",
+      "updated_at": "2026-07-15T19:07:11.873078"
+    },
+    {
+      "id": "grovers_algorithm",
+      "type": "algorithm",
+      "label": "Grover's Algorithm",
+      "properties": {
+        "purpose": "unsorted database search",
+        "speedup": "quadratic"
+      },
+      "created_at": "2026-07-15T19:07:11.873156",
+      "updated_at": "2026-07-15T19:07:11.873156"
+    },
+    {
+      "id": "quantum_machine_learning",
+      "type": "field",
+      "label": "Quantum Machine Learning",
+      "properties": {
+        "promise": "exponential speedup for certain ML tasks",
+        "challenges": "noisy hardware, limited qubits"
+      },
+      "created_at": "2026-07-15T19:07:11.873275",
+      "updated_at": "2026-07-15T19:07:11.873275"
+    },
+    {
+      "id": "ai_drug_discovery",
+      "type": "application",
+      "label": "AI in Drug Discovery",
+      "properties": {
+        "companies": "Insilico Medicine, Recursion, Atomwise"
+      },
+      "created_at": "2026-07-15T19:07:11.873347",
+      "updated_at": "2026-07-15T19:07:11.873347"
+    },
+    {
+      "id": "ai_protein_design",
+      "type": "application",
+      "label": "AI-Driven Protein Design",
+      "properties": {
+        "tools": "ProteinMPNN, RFdiffusion, AlphaFold3"
+      },
+      "created_at": "2026-07-15T19:07:11.873378",
+      "updated_at": "2026-07-15T19:07:11.873378"
+    },
+    {
+      "id": "quantum_chemistry",
+      "type": "field",
+      "label": "Quantum Chemistry",
+      "properties": {
+        "application": "simulate molecular interactions at quantum level"
+      },
+      "created_at": "2026-07-15T19:07:11.873499",
+      "updated_at": "2026-07-15T19:07:11.873499"
+    },
+    {
+      "id": "protenix",
+      "type": "technology",
+      "label": "Protenix",
+      "properties": {
+        "type": "open-source AlphaFold3 alternative",
+        "significance": "open-source protein-ligand prediction"
+      },
+      "created_at": "2026-07-15T19:07:11.873624",
+      "updated_at": "2026-07-15T19:07:11.873624"
+    }
+  ],
+  "edges": [
+    {
+      "id": "639b7abf-d2aa-4fe0-bf3b-9dcdbbe5c29b",
+      "source_id": "ai",
+      "target_id": "machine_learning",
+      "relation": "subfield_of",
+      "properties": {},
+      "created_at": "2026-07-15T19:02:47.384735"
+    },
+    {
+      "id": "b5654855-7604-41d3-98ab-62b4a5b9d89f",
+      "source_id": "machine_learning",
+      "target_id": "deep_learning",
+      "relation": "subfield_of",
+      "properties": {},
+      "created_at": "2026-07-15T19:02:47.384764"
+    },
+    {
+      "id": "be830c76-f891-40e3-b971-db677648c656",
+      "source_id": "deep_learning",
+      "target_id": "transformer",
+      "relation": "uses_architecture",
+      "properties": {},
+      "created_at": "2026-07-15T19:02:47.384800"
+    },
+    {
+      "id": "c250d6cd-735f-46f8-8e0e-1b49c7b4c9a4",
+      "source_id": "transformer",
+      "target_id": "large_language_model",
+      "relation": "enables",
+      "properties": {},
+      "created_at": "2026-07-15T19:02:47.384832"
+    },
+    {
+      "id": "c68f4466-163d-4342-acbd-5a1faea71dcc",
+      "source_id": "large_language_model",
+      "target_id": "deepseek",
+      "relation": "example_of",
+      "properties": {},
+      "created_at": "2026-07-15T19:02:47.384850"
+    },
+    {
+      "id": "f230df50-a327-4fd6-a8db-46eb65562b88",
+      "source_id": "large_language_model",
+      "target_id": "retrieval_augmented_generation",
+      "relation": "enhanced_by",
+      "properties": {},
+      "created_at": "2026-07-15T19:02:47.384942"
+    },
+    {
+      "id": "c5732216-515f-4bd6-80ad-2b756cff202e",
+      "source_id": "mcp",
+      "target_id": "large_language_model",
+      "relation": "extends",
+      "properties": {},
+      "created_at": "2026-07-15T19:02:47.385031"
+    },
+    {
+      "id": "7651e123-5a54-4fda-9939-859c4bd47968",
+      "source_id": "protein",
+      "target_id": "amino_acid",
+      "relation": "composed_of",
+      "properties": {},
+      "created_at": "2026-07-15T19:02:47.385070"
+    },
+    {
+      "id": "2a8cf5cb-748a-4db8-bd65-45858ec71a20",
+      "source_id": "protein",
+      "target_id": "protein_folding",
+      "relation": "undergoes",
+      "properties": {},
+      "created_at": "2026-07-15T19:02:47.385096"
+    },
+    {
+      "id": "59baabf4-2bde-442a-8fda-7156eb6d4cf9",
+      "source_id": "protein",
+      "target_id": "gene",
+      "relation": "encoded_by",
+      "properties": {},
+      "created_at": "2026-07-15T19:02:47.385113"
+    },
+    {
+      "id": "555b93cd-782e-47c2-a791-3aa16b4f9482",
+      "source_id": "gene",
+      "target_id": "dna",
+      "relation": "contained_in",
+      "properties": {},
+      "created_at": "2026-07-15T19:02:47.385130"
+    },
+    {
+      "id": "d7d1ccd8-21ed-4b5b-a344-de2c04387d3a",
+      "source_id": "dna",
+      "target_id": "rna",
+      "relation": "transcribed_to",
+      "properties": {},
+      "created_at": "2026-07-15T19:02:47.385148"
+    },
+    {
+      "id": "87a2ca7c-e076-460f-ad68-2d4c7d8df9e4",
+      "source_id": "protein_folding",
+      "target_id": "structural_biology",
+      "relation": "studied_in",
+      "properties": {},
+      "created_at": "2026-07-15T19:02:47.385189"
+    },
+    {
+      "id": "1c43c55e-8e16-4874-98e9-d96d813b5ffe",
+      "source_id": "structural_biology",
+      "target_id": "cryo_em",
+      "relation": "uses_technique",
+      "properties": {},
+      "created_at": "2026-07-15T19:02:47.385228"
+    },
+    {
+      "id": "0fa79e2f-52f4-47d1-b869-1db22ddcd448",
+      "source_id": "structural_biology",
+      "target_id": "protein_data_bank",
+      "relation": "uses_database",
+      "properties": {},
+      "created_at": "2026-07-15T19:02:47.385251"
+    },
+    {
+      "id": "6e376b4f-0afe-4b96-85f9-a3e482514f54",
+      "source_id": "protein_folding",
+      "target_id": "casp",
+      "relation": "evaluated_in",
+      "properties": {},
+      "created_at": "2026-07-15T19:02:47.385268"
+    },
+    {
+      "id": "64fc6b70-7a94-4d69-b63e-f2f8218c72c1",
+      "source_id": "deepmind",
+      "target_id": "alphafold",
+      "relation": "developed",
+      "properties": {},
+      "created_at": "2026-07-15T19:02:47.385285"
+    },
+    {
+      "id": "4dd727a7-e0d0-4505-b85b-c034f0deeeb2",
+      "source_id": "alphafold",
+      "target_id": "alphafold2",
+      "relation": "evolved_to",
+      "properties": {},
+      "created_at": "2026-07-15T19:02:47.385305"
+    },
+    {
+      "id": "91bfe2b9-0fd4-43c6-9d25-63d8e395fc8a",
+      "source_id": "alphafold2",
+      "target_id": "alphafold3",
+      "relation": "evolved_to",
+      "properties": {},
+      "created_at": "2026-07-15T19:02:47.385322"
+    },
+    {
+      "id": "b0a4c1f8-3c82-4e15-bbdd-e7cfc6e774c7",
+      "source_id": "alphafold",
+      "target_id": "protein_folding",
+      "relation": "solves",
+      "properties": {},
+      "created_at": "2026-07-15T19:02:47.385340"
+    },
+    {
+      "id": "8f353228-a224-4e07-adb9-110306a1d974",
+      "source_id": "alphafold2",
+      "target_id": "casp",
+      "relation": "won",
+      "properties": {},
+      "created_at": "2026-07-15T19:02:47.385356"
+    },
+    {
+      "id": "f9192cca-50ec-4e01-9a8d-c3e497c8b3d5",
+      "source_id": "alphafold3",
+      "target_id": "drug_discovery",
+      "relation": "enables",
+      "properties": {},
+      "created_at": "2026-07-15T19:02:47.385375"
+    },
+    {
+      "id": "be9e5122-25ad-4232-bb85-406f7b6d33f2",
+      "source_id": "alphafold3",
+      "target_id": "protenix",
+      "relation": "alternative_to",
+      "properties": {},
+      "created_at": "2026-07-15T19:02:47.385393"
+    },
+    {
+      "id": "ec0d727f-b19b-41f4-84b6-862f11381b3a",
+      "source_id": "alphafold3",
+      "target_id": "ai_drug_discovery",
+      "relation": "powers",
+      "properties": {},
+      "created_at": "2026-07-15T19:02:47.385410"
+    },
+    {
+      "id": "70bca13e-e254-444b-a6d1-81ed84e1dde3",
+      "source_id": "ai",
+      "target_id": "alphafold",
+      "relation": "enables",
+      "properties": {},
+      "created_at": "2026-07-15T19:02:47.385427"
+    },
+    {
+      "id": "73d6dc57-6139-46ce-bdbb-7911594146e6",
+      "source_id": "deep_learning",
+      "target_id": "alphafold",
+      "relation": "powers",
+      "properties": {},
+      "created_at": "2026-07-15T19:02:47.385444"
+    },
+    {
+      "id": "265b2463-a295-47ac-bf3b-e2da55e0342b",
+      "source_id": "deep_learning",
+      "target_id": "ai_protein_design",
+      "relation": "powers",
+      "properties": {},
+      "created_at": "2026-07-15T19:02:47.385495"
+    },
+    {
+      "id": "a8cd5ead-9ffc-4e78-88ad-2808904e7a50",
+      "source_id": "ai",
+      "target_id": "drug_discovery",
+      "relation": "accelerates",
+      "properties": {},
+      "created_at": "2026-07-15T19:02:47.385546"
+    },
+    {
+      "id": "21ce16db-bd7e-41a9-bc61-64159dfbdd83",
+      "source_id": "ai",
+      "target_id": "ai_drug_discovery",
+      "relation": "foundation_of",
+      "properties": {},
+      "created_at": "2026-07-15T19:02:47.385564"
+    },
+    {
+      "id": "8605118d-4936-47a0-8e25-b6a48a3626a8",
+      "source_id": "ai_protein_design",
+      "target_id": "protein_folding",
+      "relation": "applied_to",
+      "properties": {},
+      "created_at": "2026-07-15T19:02:47.385581"
+    },
+    {
+      "id": "3642cee9-f859-4d45-a529-ff76ab439c3a",
+      "source_id": "quantum_computing",
+      "target_id": "qubit",
+      "relation": "based_on",
+      "properties": {},
+      "created_at": "2026-07-15T19:02:47.385598"
+    },
+    {
+      "id": "ab49e873-1d91-4a69-9dc0-3542a8ca9dc8",
+      "source_id": "quantum_computing",
+      "target_id": "quantum_supremacy",
+      "relation": "demonstrated_by",
+      "properties": {},
+      "created_at": "2026-07-15T19:02:47.385614"
+    },
+    {
+      "id": "ccdcc047-ea26-4473-b99c-8ba4ce68a53c",
+      "source_id": "quantum_computing",
+      "target_id": "quantum_error_correction",
+      "relation": "requires",
+      "properties": {},
+      "created_at": "2026-07-15T19:02:47.385631"
+    },
+    {
+      "id": "197d25ac-c4b5-4715-ba75-f28d07584581",
+      "source_id": "quantum_computing",
+      "target_id": "qiskit",
+      "relation": "programmed_with",
+      "properties": {},
+      "created_at": "2026-07-15T19:02:47.385647"
+    },
+    {
+      "id": "14c1e4c0-b56a-48d9-ae68-365f75d28c8d",
+      "source_id": "quantum_computing",
+      "target_id": "shors_algorithm",
+      "relation": "enables",
+      "properties": {},
+      "created_at": "2026-07-15T19:02:47.385697"
+    },
+    {
+      "id": "3b1c07a0-5d6f-4121-9ebb-5ef9fa88cdd3",
+      "source_id": "quantum_computing",
+      "target_id": "grovers_algorithm",
+      "relation": "enables",
+      "properties": {},
+      "created_at": "2026-07-15T19:02:47.385732"
+    },
+    {
+      "id": "f3058c12-c750-46d3-9afa-edfa13e5894e",
+      "source_id": "quantum_computing",
+      "target_id": "quantum_machine_learning",
+      "relation": "subfield_of",
+      "properties": {},
+      "created_at": "2026-07-15T19:02:47.385753"
+    },
+    {
+      "id": "11e15cac-dedc-479f-9d9f-8f74b4d92c54",
+      "source_id": "quantum_machine_learning",
+      "target_id": "machine_learning",
+      "relation": "intersects_with",
+      "properties": {},
+      "created_at": "2026-07-15T19:02:47.385777"
+    },
+    {
+      "id": "f2ab2821-ad83-4a5d-b634-3bad9c61b8e8",
+      "source_id": "quantum_chemistry",
+      "target_id": "quantum_computing",
+      "relation": "powered_by",
+      "properties": {},
+      "created_at": "2026-07-15T19:02:47.385795"
+    },
+    {
+      "id": "2b04c230-1aa8-4f17-b803-ad24e7eb79d2",
+      "source_id": "quantum_chemistry",
+      "target_id": "drug_discovery",
+      "relation": "applied_to",
+      "properties": {},
+      "created_at": "2026-07-15T19:02:47.385822"
+    },
+    {
+      "id": "782e167a-f600-4345-bd04-c01a6ff012c9",
+      "source_id": "ai",
+      "target_id": "quantum_machine_learning",
+      "relation": "intersects_with",
+      "properties": {},
+      "created_at": "2026-07-15T19:02:47.385846"
+    },
+    {
+      "id": "fdb1a57d-0614-41e6-b422-e32140f05dfb",
+      "source_id": "ai",
+      "target_id": "machine_learning",
+      "relation": "subfield_of",
+      "properties": {},
+      "created_at": "2026-07-15T19:07:11.873739"
+    },
+    {
+      "id": "a8cad153-1127-4b1e-b355-ec7b5ca38478",
+      "source_id": "machine_learning",
+      "target_id": "deep_learning",
+      "relation": "subfield_of",
+      "properties": {},
+      "created_at": "2026-07-15T19:07:11.873810"
+    },
+    {
+      "id": "37df78f6-da17-4afc-8137-74cb822c68c6",
+      "source_id": "deep_learning",
+      "target_id": "transformer",
+      "relation": "uses_architecture",
+      "properties": {},
+      "created_at": "2026-07-15T19:07:11.873855"
+    },
+    {
+      "id": "5cc06f2a-87ce-42c8-a9fe-4d64b6514263",
+      "source_id": "transformer",
+      "target_id": "large_language_model",
+      "relation": "enables",
+      "properties": {},
+      "created_at": "2026-07-15T19:07:11.873904"
+    },
+    {
+      "id": "51074984-e783-4537-b376-76d347168d18",
+      "source_id": "large_language_model",
+      "target_id": "deepseek",
+      "relation": "example_of",
+      "properties": {},
+      "created_at": "2026-07-15T19:07:11.873942"
+    },
+    {
+      "id": "35e2adc9-043f-4c3a-8be9-445174c9ee66",
+      "source_id": "large_language_model",
+      "target_id": "retrieval_augmented_generation",
+      "relation": "enhanced_by",
+      "properties": {},
+      "created_at": "2026-07-15T19:07:11.873961"
+    },
+    {
+      "id": "49e13391-cbba-4565-9417-1e7f2240e98e",
+      "source_id": "mcp",
+      "target_id": "large_language_model",
+      "relation": "extends",
+      "properties": {},
+      "created_at": "2026-07-15T19:07:11.873979"
+    },
+    {
+      "id": "03aaa87b-0df1-431e-a90a-030ff0b4dcbc",
+      "source_id": "protein",
+      "target_id": "amino_acid",
+      "relation": "composed_of",
+      "properties": {},
+      "created_at": "2026-07-15T19:07:11.874013"
+    },
+    {
+      "id": "16465206-7bec-4d75-91ac-ccd22b9d4558",
+      "source_id": "protein",
+      "target_id": "protein_folding",
+      "relation": "undergoes",
+      "properties": {},
+      "created_at": "2026-07-15T19:07:11.874073"
+    },
+    {
+      "id": "8b965d0e-811f-4d3b-927c-339053269c42",
+      "source_id": "protein",
+      "target_id": "gene",
+      "relation": "encoded_by",
+      "properties": {},
+      "created_at": "2026-07-15T19:07:11.874152"
+    },
+    {
+      "id": "aba7bbf8-26d9-4b69-88cb-fb23041f0136",
+      "source_id": "gene",
+      "target_id": "dna",
+      "relation": "contained_in",
+      "properties": {},
+      "created_at": "2026-07-15T19:07:11.874211"
+    },
+    {
+      "id": "d3f33503-cf09-4413-8b1f-7dd1ec19f2b2",
+      "source_id": "dna",
+      "target_id": "rna",
+      "relation": "transcribed_to",
+      "properties": {},
+      "created_at": "2026-07-15T19:07:11.874239"
+    },
+    {
+      "id": "c0530fd1-ff5d-4cd8-9841-eef7408d8a30",
+      "source_id": "protein_folding",
+      "target_id": "structural_biology",
+      "relation": "studied_in",
+      "properties": {},
+      "created_at": "2026-07-15T19:07:11.874277"
+    },
+    {
+      "id": "9e91cdfd-9a5a-4601-9edd-820f3f081d76",
+      "source_id": "structural_biology",
+      "target_id": "cryo_em",
+      "relation": "uses_technique",
+      "properties": {},
+      "created_at": "2026-07-15T19:07:11.874332"
+    },
+    {
+      "id": "9ec9d91b-de2b-409f-a006-ebad22525329",
+      "source_id": "structural_biology",
+      "target_id": "protein_data_bank",
+      "relation": "uses_database",
+      "properties": {},
+      "created_at": "2026-07-15T19:07:11.874388"
+    },
+    {
+      "id": "e48761af-8d43-42bc-8f87-44c8bda1fe39",
+      "source_id": "protein_folding",
+      "target_id": "casp",
+      "relation": "evaluated_in",
+      "properties": {},
+      "created_at": "2026-07-15T19:07:11.874418"
+    },
+    {
+      "id": "21fa23fb-69be-4146-8542-71c761976f1f",
+      "source_id": "deepmind",
+      "target_id": "alphafold",
+      "relation": "developed",
+      "properties": {},
+      "created_at": "2026-07-15T19:07:11.874444"
+    },
+    {
+      "id": "9886d593-205e-4415-a28e-2566b1d8c478",
+      "source_id": "alphafold",
+      "target_id": "alphafold2",
+      "relation": "evolved_to",
+      "properties": {},
+      "created_at": "2026-07-15T19:07:11.874468"
+    },
+    {
+      "id": "b54dfc1f-a13c-432e-bfac-5b2069ecb147",
+      "source_id": "alphafold2",
+      "target_id": "alphafold3",
+      "relation": "evolved_to",
+      "properties": {},
+      "created_at": "2026-07-15T19:07:11.874499"
+    },
+    {
+      "id": "6ab3c768-f5d7-4e92-a096-c18e603388bd",
+      "source_id": "alphafold",
+      "target_id": "protein_folding",
+      "relation": "solves",
+      "properties": {},
+      "created_at": "2026-07-15T19:07:11.874532"
+    },
+    {
+      "id": "21914055-594f-4d91-ad42-d207f89f5ad8",
+      "source_id": "alphafold2",
+      "target_id": "casp",
+      "relation": "won",
+      "properties": {},
+      "created_at": "2026-07-15T19:07:11.874593"
+    },
+    {
+      "id": "b74cf9fe-3464-4826-bb3f-d0b26812d621",
+      "source_id": "alphafold3",
+      "target_id": "drug_discovery",
+      "relation": "enables",
+      "properties": {},
+      "created_at": "2026-07-15T19:07:11.874652"
+    },
+    {
+      "id": "ef863824-9d38-4804-b47e-fd6ee245b471",
+      "source_id": "alphafold3",
+      "target_id": "protenix",
+      "relation": "alternative_to",
+      "properties": {},
+      "created_at": "2026-07-15T19:07:11.874709"
+    },
+    {
+      "id": "8f0dfff7-4daf-4ce6-9d9c-7ca947f6766d",
+      "source_id": "alphafold3",
+      "target_id": "ai_drug_discovery",
+      "relation": "powers",
+      "properties": {},
+      "created_at": "2026-07-15T19:07:11.874756"
+    },
+    {
+      "id": "3e2daed4-3ca5-4dd1-81a0-c56a75fae219",
+      "source_id": "ai",
+      "target_id": "alphafold",
+      "relation": "enables",
+      "properties": {},
+      "created_at": "2026-07-15T19:07:11.874803"
+    },
+    {
+      "id": "42867e51-6b2d-4de6-a60d-6613e7427064",
+      "source_id": "deep_learning",
+      "target_id": "alphafold",
+      "relation": "powers",
+      "properties": {},
+      "created_at": "2026-07-15T19:07:11.874870"
+    },
+    {
+      "id": "2db6bde2-b075-4202-a9fb-6255304ed352",
+      "source_id": "deep_learning",
+      "target_id": "ai_protein_design",
+      "relation": "powers",
+      "properties": {},
+      "created_at": "2026-07-15T19:07:11.874942"
+    },
+    {
+      "id": "ff2ce405-dd64-481e-bc15-f56c352961f5",
+      "source_id": "ai",
+      "target_id": "drug_discovery",
+      "relation": "accelerates",
+      "properties": {},
+      "created_at": "2026-07-15T19:07:11.874999"
+    },
+    {
+      "id": "e89c1abc-becf-4ddf-a88b-1b6e0d318430",
+      "source_id": "ai",
+      "target_id": "ai_drug_discovery",
+      "relation": "foundation_of",
+      "properties": {},
+      "created_at": "2026-07-15T19:07:11.875070"
+    },
+    {
+      "id": "f5eb68f4-f7c2-424a-9f54-b2a8466bdd17",
+      "source_id": "ai_protein_design",
+      "target_id": "protein_folding",
+      "relation": "applied_to",
+      "properties": {},
+      "created_at": "2026-07-15T19:07:11.875161"
+    },
+    {
+      "id": "fb8eea07-6f3a-418f-8cd0-4289c642b6b8",
+      "source_id": "quantum_computing",
+      "target_id": "qubit",
+      "relation": "based_on",
+      "properties": {},
+      "created_at": "2026-07-15T19:07:11.875227"
+    },
+    {
+      "id": "eb945fb9-300d-439f-83ce-52fd663ea083",
+      "source_id": "quantum_computing",
+      "target_id": "quantum_supremacy",
+      "relation": "demonstrated_by",
+      "properties": {},
+      "created_at": "2026-07-15T19:07:11.875274"
+    },
+    {
+      "id": "1b1c840c-bdb6-497b-8601-22d5d141ed1f",
+      "source_id": "quantum_computing",
+      "target_id": "quantum_error_correction",
+      "relation": "requires",
+      "properties": {},
+      "created_at": "2026-07-15T19:07:11.875337"
+    },
+    {
+      "id": "28c78321-8f19-4b8c-8aac-629fae22f373",
+      "source_id": "quantum_computing",
+      "target_id": "qiskit",
+      "relation": "programmed_with",
+      "properties": {},
+      "created_at": "2026-07-15T19:07:11.875424"
+    },
+    {
+      "id": "92362999-2122-4663-8a45-60957817c136",
+      "source_id": "quantum_computing",
+      "target_id": "shors_algorithm",
+      "relation": "enables",
+      "properties": {},
+      "created_at": "2026-07-15T19:07:11.875470"
+    },
+    {
+      "id": "247fd418-0084-4558-93ce-0e8963070f04",
+      "source_id": "quantum_computing",
+      "target_id": "grovers_algorithm",
+      "relation": "enables",
+      "properties": {},
+      "created_at": "2026-07-15T19:07:11.875518"
+    },
+    {
+      "id": "227c69ba-e2af-49d7-a06d-39fab8b5767e",
+      "source_id": "quantum_computing",
+      "target_id": "quantum_machine_learning",
+      "relation": "subfield_of",
+      "properties": {},
+      "created_at": "2026-07-15T19:07:11.875611"
+    },
+    {
+      "id": "31fde500-0c8e-4491-aa16-8ec4dc523af5",
+      "source_id": "quantum_machine_learning",
+      "target_id": "machine_learning",
+      "relation": "intersects_with",
+      "properties": {},
+      "created_at": "2026-07-15T19:07:11.875688"
+    },
+    {
+      "id": "62d2e13f-33a3-4820-8a5c-4f77ec84a000",
+      "source_id": "quantum_chemistry",
+      "target_id": "quantum_computing",
+      "relation": "powered_by",
+      "properties": {},
+      "created_at": "2026-07-15T19:07:11.875759"
+    },
+    {
+      "id": "bddf59d9-2164-4c2b-88a8-7a0907b8a131",
+      "source_id": "quantum_chemistry",
+      "target_id": "drug_discovery",
+      "relation": "applied_to",
+      "properties": {},
+      "created_at": "2026-07-15T19:07:11.875818"
+    },
+    {
+      "id": "52350a54-6cb1-456d-a42b-8dee49530de3",
+      "source_id": "ai",
+      "target_id": "quantum_machine_learning",
+      "relation": "intersects_with",
+      "properties": {},
+      "created_at": "2026-07-15T19:07:11.875856"
+    }
+  ],
+  "stats": {
+    "total_nodes": 35,
+    "total_edges": 82
+  }
+}

@@ -1,0 +1,144 @@
+{
+  "$schema": "https://ipp-spec.org/v0.2.3/schema.json",
+  "ipp_version": "0.2.3",
+  "license": "Apache-2.0 + HCASL v0.2 (see HCASL_License_v0.2.txt)",
+  "node_id": "ui.web",
+
+  "ipp_object": {
+    "input": {
+      "core_flow": {
+        "payload": {
+          "type": "object",
+          "description": "UI directive: {operation, data}. operation ∈ {start_server, stop_server, server_status, templates, route_map, version}. data carries {host, port, debug} for server lifecycle."
+        },
+        "metadata": {
+          "content_type": "application/json",
+          "encoding": "utf-8"
+        },
+        "control_status": {
+          "type": "object",
+          "description": "UI coordination state: server lifecycle, active routes."
+        }
+      },
+      "accommodation": {
+        "routing_addressing": {
+          "source": "platform.harness | cli | any-ipp-node",
+          "destination": "ui.web",
+          "protocol": "ui/1.0 over ipp/0.2.3"
+        },
+        "policies_qos": {
+          "security_clearance": "internal",
+          "max_latency_ms": 30000
+        }
+      },
+      "template": {
+        "schema": {
+          "type": "object",
+          "required": ["operation"],
+          "properties": {
+            "operation": { "type": "string" },
+            "data": { "type": "object" }
+          }
+        }
+      }
+    },
+
+    "process": {
+      "type": "interface",
+      "description": "The web interface: Flask web server lifecycle (start/stop/status), template and route introspection, and version reporting. The actual launch stays with ui.web_server.start_web (blocking Flask server).",
+      "implementation": "ui.ipp_executor"
+    },
+
+    "output": {
+      "core_flow": {
+        "payload": {
+          "type": "object",
+          "description": "UI result: {started, running, url, host, port, templates, routes, count, ipp_version}."
+        },
+        "metadata": {
+          "content_type": "application/json",
+          "encoding": "utf-8"
+        },
+        "control_status": {
+          "type": "object",
+          "description": "Post-call coordination state: server status."
+        }
+      },
+      "accommodation": {
+        "routing_addressing": {
+          "source": "ui.web",
+          "destination": "platform.harness | cli | any-ipp-node",
+          "protocol": "ui/1.0 over ipp/0.2.3"
+        },
+        "policies_qos": {
+          "security_clearance": "internal",
+          "audit_level": "full"
+        }
+      },
+      "template": {
+        "schema": {
+          "type": "object",
+          "properties": {
+            "ipp_version": { "type": "string" },
+            "running": { "type": "boolean" }
+          }
+        }
+      }
+    }
+  },
+
+  "ipp_executor": {
+    "integrity": {
+      "checksum_algorithm": "sha256",
+      "signature_required": false,
+      "verification_endpoint": null,
+      "payload_validation_schema": {
+        "type": "object",
+        "required": ["operation"],
+        "properties": {
+          "operation": { "type": "string" }
+        }
+      }
+    },
+    "policy": {
+      "max_cost_per_call_usd": 0.0,
+      "max_latency_ms": 30000,
+      "rate_limit_rps": 100,
+      "security_clearance": "internal",
+      "retry_policy": {
+        "max_retries": 1,
+        "backoff_strategy": "exponential"
+      }
+    },
+    "provenance": {
+      "audit_level": "full",
+      "log_endpoint": ".ipp_audit/ui.web.jsonl",
+      "chain_of_custody": true
+    },
+    "error_handling": {
+      "fallback_nodes": ["platform.harness"],
+      "circuit_breaker": {
+        "failure_threshold": 5,
+        "recovery_timeout_ms": 30000
+      },
+      "escalation_policy": {
+        "max_escalation_depth": 1,
+        "escalation_delay_ms": 0
+      }
+    },
+    "edge_topology": {
+      "upstream": ["platform.harness", "cli"],
+      "downstream": ["agents.acp", "tools.mcp", "llms.api",
+                     "chat_history.persistence", "knowledge_graph.kgp"],
+      "routing_rules": {
+        "dispatch": "unicast",
+        "description": "R: Output × Context → P(D). The web API dispatches chat turns to agents.acp and tools to tools.mcp."
+      },
+      "edge_constraints": {
+        "max_parallel_edges": 1,
+        "require_acknowledgment": false,
+        "backpressure_policy": "drop"
+      }
+    }
+  }
+}

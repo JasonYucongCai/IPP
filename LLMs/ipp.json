@@ -1,0 +1,143 @@
+{
+  "$schema": "https://ipp-spec.org/v0.2.3/schema.json",
+  "ipp_version": "0.2.3",
+  "license": "Apache-2.0 + HCASL v0.2 (see HCASL_License_v0.2.txt)",
+  "node_id": "llms.api",
+
+  "ipp_object": {
+    "input": {
+      "core_flow": {
+        "payload": {
+          "type": "object",
+          "description": "LLM directive: {operation, data}. operation ∈ {list_providers, provider_info, create_completion, create_completion_stream, switch_model}. data carries {provider_id (deepseek|grok), model, messages, tools, temperature, max_tokens}."
+        },
+        "metadata": {
+          "content_type": "application/json",
+          "encoding": "utf-8"
+        },
+        "control_status": {
+          "type": "object",
+          "description": "LLM coordination state: provider_id, model, stream position."
+        }
+      },
+      "accommodation": {
+        "routing_addressing": {
+          "source": "platform.harness | agents.acp | any-ipp-node",
+          "destination": "llms.api",
+          "protocol": "llm/1.0 over ipp/0.2.3"
+        },
+        "policies_qos": {
+          "security_clearance": "internal",
+          "max_latency_ms": 30000
+        }
+      },
+      "template": {
+        "schema": {
+          "type": "object",
+          "required": ["operation"],
+          "properties": {
+            "operation": { "type": "string" },
+            "data": { "type": "object" }
+          }
+        }
+      }
+    },
+
+    "process": {
+      "type": "llm_gateway",
+      "description": "The LLM gateway: routes provider operations to the provider IPP nodes (llms.deepseek, llms.grok), aggregates provider discovery, and exposes the IPP-backed LLM client (IPPProvider) used by the agent engines. Every completion is communicated through the llms.api guardrail.",
+      "implementation": "LLMs.ipp_executor"
+    },
+
+    "output": {
+      "core_flow": {
+        "payload": {
+          "type": "object",
+          "description": "LLM result: {providers: [...], provider_info, content, usage, completion}."
+        },
+        "metadata": {
+          "content_type": "application/json",
+          "encoding": "utf-8"
+        },
+        "control_status": {
+          "type": "object",
+          "description": "Post-call coordination state: provider_id, model, token usage."
+        }
+      },
+      "accommodation": {
+        "routing_addressing": {
+          "source": "llms.api",
+          "destination": "platform.harness | agents.acp | any-ipp-node",
+          "protocol": "llm/1.0 over ipp/0.2.3"
+        },
+        "policies_qos": {
+          "security_clearance": "internal",
+          "audit_level": "full"
+        }
+      },
+      "template": {
+        "schema": {
+          "type": "object",
+          "properties": {
+            "content": { "type": "string" },
+            "providers": { "type": "array" }
+          }
+        }
+      }
+    }
+  },
+
+  "ipp_executor": {
+    "integrity": {
+      "checksum_algorithm": "sha256",
+      "signature_required": false,
+      "verification_endpoint": null,
+      "payload_validation_schema": {
+        "type": "object",
+        "required": ["operation"],
+        "properties": {
+          "operation": { "type": "string" }
+        }
+      }
+    },
+    "policy": {
+      "max_cost_per_call_usd": 0.0,
+      "max_latency_ms": 30000,
+      "rate_limit_rps": 50,
+      "security_clearance": "internal",
+      "retry_policy": {
+        "max_retries": 2,
+        "backoff_strategy": "exponential"
+      }
+    },
+    "provenance": {
+      "audit_level": "full",
+      "log_endpoint": ".ipp_audit/llms.api.jsonl",
+      "chain_of_custody": true
+    },
+    "error_handling": {
+      "fallback_nodes": ["platform.harness"],
+      "circuit_breaker": {
+        "failure_threshold": 5,
+        "recovery_timeout_ms": 30000
+      },
+      "escalation_policy": {
+        "max_escalation_depth": 1,
+        "escalation_delay_ms": 0
+      }
+    },
+    "edge_topology": {
+      "upstream": ["platform.harness", "agents.acp"],
+      "downstream": ["llms.deepseek", "llms.grok"],
+      "routing_rules": {
+        "dispatch": "unicast",
+        "description": "R: Output × Context → P(D). The gateway routes each provider operation to exactly one provider node (provider_id from data)."
+      },
+      "edge_constraints": {
+        "max_parallel_edges": 1,
+        "require_acknowledgment": true,
+        "backpressure_policy": "drop"
+      }
+    }
+  }
+}

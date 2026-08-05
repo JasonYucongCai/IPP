@@ -1,0 +1,179 @@
+# Licensed under the Apache License 2.0 (see LICENSE) and the Human
+# Continuity Supplemental AI Safety License (HCASL) v0.2 - see
+# HCASL_License_v0.2.txt. HCASL conditions all AI-related use of this software.
+"""
+chat_history/ipp_executor.py — Persistence IPP v0.2.3 Executor
+                          + public surface
+
+This module IS the single public surface of the chat_history folder.
+The implementations live in chat_history/projects.py,
+chat_history/scheduler.py and chat_history/context_manager.py.
+
+  IPP Json File (chat_history/ipp.json) ──► Γ ──► this Ξ (guardrail envelope)
+
+The handler dispatches persistence operations (projects, tasks,
+scheduler, context management, session state).
+"""
+
+from __future__ import annotations
+
+import logging
+from pathlib import Path
+from typing import Any, Optional
+
+from ipp.api import (ExecutionContext, ExecutionResult, IPPDefinition,
+                     IPPExecutor, get_registry)
+from ipp.schema import load_definition_file
+
+from chat_history.projects import ProjectManager, get_project_manager
+from chat_history.scheduler import TaskScheduler, get_task_scheduler
+from chat_history.context_manager import (ContextManager, SessionState,
+                                          WorkspaceSnapshot)
+
+logger = logging.getLogger("chat_history.ipp")
+
+NODE_ID = "chat_history.persistence"
+_JSON_PATH = Path(__file__).resolve().parent / "ipp.json"
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# Handler — the persistence process realization (H of chat_history.persistence)
+# ══════════════════════════════════════════════════════════════════════════════
+
+def _handler(payload: dict[str, Any], context: ExecutionContext) -> Any:
+    """Dispatch a persistence operation to the chat_history services."""
+    operation = (payload or {}).get("operation", "")
+    data = (payload or {}).get("data", {}) or {}
+
+    # ── Projects ────────────────────────────────────────────────────────
+    if operation == "create_project":
+        return {"project": get_project_manager().create_project(
+            name=data.get("name", ""), description=data.get("description", ""))}
+
+    if operation == "get_project":
+        return {"project": get_project_manager().get_project(
+            data.get("project_id", ""))}
+
+    if operation == "list_projects":
+        return {"projects": get_project_manager().list_projects()}
+
+    if operation == "delete_project":
+        return {"deleted": get_project_manager().delete_project(
+            data.get("project_id", ""))}
+
+    # ── Tasks ───────────────────────────────────────────────────────────
+    if operation == "create_task":
+        return {"task": get_project_manager().create_task(
+            project_id=data.get("project_id", ""),
+            title=data.get("title", ""),
+            description=data.get("description", ""),
+        )}
+
+    if operation == "update_task":
+        return {"task": get_project_manager().update_task(
+            project_id=data.get("project_id", ""),
+            task_id=data.get("task_id", ""),
+            updates=data.get("updates", {}),
+        )}
+
+    if operation == "delete_task":
+        return {"deleted": get_project_manager().delete_task(
+            project_id=data.get("project_id", ""),
+            task_id=data.get("task_id", ""),
+        )}
+
+    if operation == "list_tasks":
+        return {"tasks": get_project_manager().list_tasks(
+            project_id=data.get("project_id"))}
+
+    # ── Scheduler ───────────────────────────────────────────────────────
+    if operation == "scheduler_add":
+        scheduler = get_task_scheduler()
+        scheduler.add_task(
+            name=data.get("name", ""),
+            task_desc=data.get("task_desc", ""),
+            schedule_type=data.get("schedule_type", "interval"),
+            interval_minutes=data.get("interval_minutes", 60),
+            interval_hours=data.get("interval_hours", 1),
+            time_str=data.get("time_str", "09:00"),
+            days=data.get("days"),
+            datetime_str=data.get("datetime_str", ""),
+            run_immediately=bool(data.get("run_immediately", True)),
+        )
+        return {"added": True, "name": data.get("name", "")}
+
+    if operation == "scheduler_remove":
+        scheduler = get_task_scheduler()
+        scheduler.remove_task(data.get("name", ""))
+        return {"removed": True, "name": data.get("name", "")}
+
+    if operation == "scheduler_list":
+        scheduler = get_task_scheduler()
+        jobs = getattr(scheduler, "_jobs", {})
+        return {"jobs": [{"name": k, **({} if not isinstance(v, dict)
+                                        else {kk: vv for kk, vv in v.items()
+                                              if kk != "job"})}
+                         for k, v in jobs.items()],
+                "running": bool(getattr(scheduler, "_running", False))}
+
+    if operation == "scheduler_start":
+        get_task_scheduler().start()
+        return {"started": True}
+
+    if operation == "scheduler_stop":
+        get_task_scheduler().stop()
+        return {"stopped": True}
+
+    # ── Context manager ─────────────────────────────────────────────────
+    if operation == "context_info":
+        from chat_history.context_manager import ContextManager
+        cm = ContextManager()
+        messages = data.get("messages", []) or []
+        return {
+            "message_count": len(messages),
+            "token_estimate": cm.count_message_tokens(messages),
+            "needs_compaction": cm.needs_compaction(messages),
+        }
+
+    # ── Session state ───────────────────────────────────────────────────
+    if operation == "session_state":
+        from chat_history.context_manager import SessionState
+        state = SessionState.load()
+        return {"session": {"session_id": state.session_id,
+                            "saved_at": state.saved_at}}
+
+    raise ValueError(f"unknown persistence operation: {operation!r}")
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# IPP v0.2.3 surface
+# ══════════════════════════════════════════════════════════════════════════════
+
+def ipp_definition() -> IPPDefinition:
+    """Load the declarative IPP Json File for this folder (F)."""
+    return load_definition_file(_JSON_PATH)
+
+
+def get_ipp_executor() -> IPPExecutor:
+    """The folder's constructed IPP Executor (Ξ)."""
+    from chat_history.ipp_object import get_ipp_object
+    return get_ipp_object().executor
+
+
+def ipp_executor() -> IPPExecutor:
+    """Register + return the chat_history.persistence executor (compat name)."""
+    register_ipp()
+    return get_ipp_executor()
+
+
+def execute_ipp(payload: dict[str, Any],
+                context: Optional[ExecutionContext] = None) -> ExecutionResult:
+    """Execute a persistence operation through the full guardrail envelope."""
+    register_ipp()
+    return get_registry().execute(NODE_ID, payload, context)
+
+
+def register_ipp() -> str:
+    """Register the chat_history.persistence node in the registry."""
+    get_registry().register_folder(_JSON_PATH.parent)
+    return NODE_ID

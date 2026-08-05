@@ -1,0 +1,143 @@
+{
+  "$schema": "https://ipp-spec.org/v0.2.3/schema.json",
+  "ipp_version": "0.2.3",
+  "license": "Apache-2.0 + HCASL v0.2 (see HCASL_License_v0.2.txt)",
+  "node_id": "knowledge_graph.kgp",
+
+  "ipp_object": {
+    "input": {
+      "core_flow": {
+        "payload": {
+          "type": "object",
+          "description": "Graph directive: {operation, data}. operation ∈ {add_node, get_node, update_node, delete_node, list_nodes, get_nodes_by_type, add_edge, get_edges, get_edges_by_relation, delete_edge, query, traverse, search, export, import, stats, save, seed_demo_data}. data carries node/edge fields (id, type, label, properties, source_id, target_id, relation)."
+        },
+        "metadata": {
+          "content_type": "application/json",
+          "encoding": "utf-8"
+        },
+        "control_status": {
+          "type": "object",
+          "description": "Graph coordination state: operation type, traversal depth."
+        }
+      },
+      "accommodation": {
+        "routing_addressing": {
+          "source": "platform.harness | any-ipp-node",
+          "destination": "knowledge_graph.kgp",
+          "protocol": "kgp/1.0 over ipp/0.2.3"
+        },
+        "policies_qos": {
+          "security_clearance": "internal",
+          "max_latency_ms": 30000
+        }
+      },
+      "template": {
+        "schema": {
+          "type": "object",
+          "required": ["operation"],
+          "properties": {
+            "operation": { "type": "string" },
+            "data": { "type": "object" }
+          }
+        }
+      }
+    },
+
+    "process": {
+      "type": "knowledge_graph",
+      "description": "The Knowledge Graph Protocol (KGP): a decentralized knowledge store where facts are modeled as a graph of entities (nodes) connected by relations (edges). Each IPP in the system can query, update, and traverse the graph via the IPP executor.",
+      "implementation": "knowledge_graph.ipp_executor"
+    },
+
+    "output": {
+      "core_flow": {
+        "payload": {
+          "type": "object",
+          "description": "Graph result: {node, nodes, edge, edges, deleted, stats, graph}."
+        },
+        "metadata": {
+          "content_type": "application/json",
+          "encoding": "utf-8"
+        },
+        "control_status": {
+          "type": "object",
+          "description": "Post-call coordination state: result status."
+        }
+      },
+      "accommodation": {
+        "routing_addressing": {
+          "source": "knowledge_graph.kgp",
+          "destination": "platform.harness | any-ipp-node",
+          "protocol": "kgp/1.0 over ipp/0.2.3"
+        },
+        "policies_qos": {
+          "security_clearance": "internal",
+          "audit_level": "full"
+        }
+      },
+      "template": {
+        "schema": {
+          "type": "object",
+          "properties": {
+            "nodes": { "type": "array" },
+            "stats": { "type": "object" }
+          }
+        }
+      }
+    }
+  },
+
+  "ipp_executor": {
+    "integrity": {
+      "checksum_algorithm": "sha256",
+      "signature_required": false,
+      "verification_endpoint": null,
+      "payload_validation_schema": {
+        "type": "object",
+        "required": ["operation"],
+        "properties": {
+          "operation": { "type": "string" }
+        }
+      }
+    },
+    "policy": {
+      "max_cost_per_call_usd": 0.0,
+      "max_latency_ms": 30000,
+      "rate_limit_rps": 100,
+      "security_clearance": "internal",
+      "retry_policy": {
+        "max_retries": 1,
+        "backoff_strategy": "exponential"
+      }
+    },
+    "provenance": {
+      "audit_level": "full",
+      "log_endpoint": ".ipp_audit/knowledge_graph.kgp.jsonl",
+      "chain_of_custody": true
+    },
+    "error_handling": {
+      "fallback_nodes": ["platform.harness"],
+      "circuit_breaker": {
+        "failure_threshold": 5,
+        "recovery_timeout_ms": 30000
+      },
+      "escalation_policy": {
+        "max_escalation_depth": 1,
+        "escalation_delay_ms": 0
+      }
+    },
+    "edge_topology": {
+      "upstream": ["platform.harness"],
+      "downstream": [],
+      "routing_rules": {
+        "dispatch": "unicast",
+        "description": "R: Output × Context → P(D). Leaf store node — no downstream dispatch."
+      },
+      "edge_constraints": {
+        "max_parallel_edges": 1,
+        "require_acknowledgment": false,
+        "backpressure_policy": "drop"
+      }
+    }
+  }
+}

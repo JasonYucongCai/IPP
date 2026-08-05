@@ -1,0 +1,24 @@
+{
+  "plan_saved": "Plan created and saved successfully.",
+  "memory_plan": "Plan: Memory Tool Exploration\nStep 1: tool_search(\"memory\") — found memory_read and memory_write tools.\nStep 2: memory_write(\"memory_plan\", \"...\") — saved this plan to persistent memory.",
+  "testing_plan": "{\"title\": \"Codebase Testing Plan\", \"created\": \"2026-07-13T07:28:33\", \"steps\": [{\"description\": \"Run existing tests across all layers (proxy, agent, local, SDK) to establish a baseline\", \"status\": \"pending\"}, {\"description\": \"Add missing unit/integration tests for uncovered modules (codex_agent/core.py, codex_local/tools.py, etc.)\", \"status\": \"pending\"}]}",
+  "test_plan": {
+    "_value": "{\"title\":\"Test Plan\",\"steps\":[{\"id\":\"1\",\"description\":\"Create test plan structure\",\"status\":\"completed\"},{\"id\":\"2\",\"description\":\"Save plan to memory\",\"status\":\"completed\"}]}",
+    "_created": "2026-07-13T09:07:45.965934+00:00",
+    "_updated": "2026-07-13T09:07:45.965953+00:00",
+    "_tags": [
+      "test",
+      "plan"
+    ]
+  },
+  "task_beta_color": {
+    "_value": "green",
+    "_created": "2026-07-13T20:23:55.455994+00:00",
+    "_updated": "2026-07-13T20:23:55.456000+00:00",
+    "_tags": [
+      "task",
+      "beta",
+      "color"
+    ]
+  }
+}

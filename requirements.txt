@@ -1,0 +1,52 @@
+openai>=1.0.0
+python-dotenv>=1.0.0
+rich>=13.0.0
+schedule>=1.2.0
+httpx>=0.25.0
+flask>=3.0.0
+
+# =============================================================================
+# LICENSE ANALYSIS
+# =============================================================================
+# All dependencies (direct & transitive) verified against PyPI on 2026-07-20.
+# None are copyleft in any meaningful sense — all are permissive or weak copyleft.
+#
+# === DIRECT DEPENDENCIES ===
+# openai         (2.46.0)  Apache-2.0      — OpenAI Python SDK
+# python-dotenv  (1.2.2)   BSD-3-Clause     — .env file loading
+# rich           (15.0.0)  MIT              — terminal formatting & colors
+# schedule       (1.2.2)   MIT              — job scheduling
+# httpx          (0.28.1)  BSD-3-Clause     — HTTP client
+# flask          (3.1.3)   BSD-3-Clause     — web framework
+#
+# === KEY TRANSITIVE DEPENDENCIES ===
+# anyio          (4.14.2)  MIT              — async concurrency (via httpx, openai)
+# blinker        (1.9.0)   MIT              — signal dispatching (via flask)
+# certifi     (2026.6.17)  MPL-2.0          — CA bundle (via httpx→httpcore)
+# click          (8.4.2)   BSD-3-Clause     — CLI toolkit (via flask)
+# distro         (1.9.0)   Apache-2.0       — OS platform info (via openai)
+# httpcore       (1.0.9)   BSD-3-Clause     — low-level HTTP (via httpx)
+# idna           (3.18)    BSD-3-Clause     — intl. domain names (via httpx)
+# itsdangerous   (2.2.0)   BSD-3-Clause     — signed tokens (via flask)
+# jinja2         (3.1.6)   BSD-3-Clause     — template engine (via flask)
+# jiter          (0.16.0)  MIT              — JSON parser (via openai)
+# markdown-it-py (4.2.0)   MIT              — Markdown parser (via rich)
+# markupsafe     (3.0.3)   BSD-3-Clause     — HTML escaping (via flask, jinja2)
+# pydantic       (2.13.4)  MIT              — data validation (via openai)
+# pygments       (2.20.0)  BSD-2-Clause     — syntax highlighting (via rich)
+# sniffio        (1.3.1)   MIT OR Apache-2.0 — async detection (via httpx, openai)
+# tqdm           (4.69.0)  MPL-2.0 AND MIT  — progress bars (via openai)
+# typing-extensions (4.16) PSF-2.0          — type hint backports (via openai, pydantic)
+# werkzeug       (3.1.8)   BSD-3-Clause     — WSGI library (via flask)
+#
+# NOTE: certifi & tqdm are MPL-2.0 — a weak, file-based copyleft license.
+# Only modified copies of their source files must stay MPL-2.0. Your own
+# code is unaffected. Neither package is directly imported by this project.
+
+# Knowledge Graph (KGP) — additional features
+# networkx>=3.0        # Advanced graph algorithms (optional)
+# matplotlib>=3.5      # Graph visualization (optional)
+
+# Reference (RP) — ArXiv & research tools
+# arxiv>=2.0           # Official ArXiv Python client (optional, uses built-in XML parser by default)
+# requests>=2.28       # HTTP for paper downloads (optional, uses urllib by default)

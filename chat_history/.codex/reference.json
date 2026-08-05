@@ -1,0 +1,1063 @@
+{
+  "version": "1.0",
+  "exported_at": "2026-07-15T19:07:39.329428",
+  "total_papers": 41,
+  "papers": [
+    {
+      "arxiv_id": "2605.17156",
+      "title": "Sparse Mamba Decoder for Quantum Error Correction: Efficient Defect-Centric Processing of Surface Code Syndromes",
+      "authors": [
+        "Samira Sayedsalehi",
+        "Nader Bagherzadeh",
+        "Maxim Shcherbakov",
+        "Jean-Luc Gaudiot"
+      ],
+      "abstract": "Quantum error correction (QEC) is essential for building fault-tolerant quantum computers, requiring decoders that are simultaneously accurate, fast, and scalable. Most state-of-the-art neural decoders achieve high accuracy but process the full dense syndrome array of size $O(d^2 R) $regardless of the actual error rate, where d is the code distance and R is the number of measurement rounds. At physically relevant error rates (p ~ 0.1%), fewer than 5% of syndrome entries contain active detection events -- yet existing decoders process the entire syndrome volume. We introduce the Sparse Mamba Decoder (SMD), a defect-centric neural decoder that processes only the k active detection events using a 13-dimensional feature representation per defect and a Mamba state-space backbone, achieving $O(k)$ complexity. Across depolarizing, uniform circuit-level, SI1000, and Google Sycamore experimental benchmarks, SMD reduces the MWPM logical error rate by up to 49% at $d \\le 5$ under SI1000 noise, runs 95-467x faster than the Tesseract near-MLD decoder and 232-463x faster than Belief Matching, and maintains nearly constant latency (24-57 us) across d = 3-9 under uniform circuit-level noise. On the Sycamore experimental dataset, the SMD ensemble matches or slightly surpasses the dense Mamba decoder of Varbanov et al. All results are obtained on commodity NVIDIA GPUs with 7.5-16M parameters, without specialized accelerators.",
+      "categories": [],
+      "published": "2026-05-16",
+      "updated": "2026-05-20",
+      "pdf_url": "https://arxiv.org/pdf/2605.17156v2",
+      "abs_url": "https://arxiv.org/abs/2605.17156v2",
+      "doi": "",
+      "tags": [
+        "quantum"
+      ],
+      "notes": "",
+      "local_pdf_path": "",
+      "added_at": "2026-07-15T19:03:13.727071"
+    },
+    {
+      "arxiv_id": "2604.14214",
+      "title": "CROP: Token-Efficient Reasoning in Large Language Models via Regularized Prompt Optimization",
+      "authors": [
+        "Deep Shah",
+        "Sanket Badhe",
+        "Nehal Kathrotia",
+        "Priyanka Tiwari"
+      ],
+      "abstract": "Large Language Models utilizing reasoning techniques improve task performance but incur significant latency and token costs due to verbose generation. Existing automatic prompt optimization(APO) frameworks target task accuracy exclusively at the expense of generating long reasoning traces. We propose Cost-Regularized Optimization of Prompts (CROP), an APO method that introduces regularization on response length by generating textual feedback in addition to standard accuracy feedback. This forces the optimization process to produce prompts that elicit concise responses containing only critical information and reasoning. We evaluate our approach on complex reasoning datasets, specifically GSM8K, LogiQA and BIG-Bench Hard. We achieved an 80.6\\% reduction in token consumption while maintaining competitive accuracy, seeing only a nominal decline in performance. This presents a pragmatic solution for deploying token-efficient and cost-effective agentic AI systems in production pipelines.",
+      "categories": [],
+      "published": "2026-04-08",
+      "updated": "2026-04-08",
+      "pdf_url": "https://arxiv.org/pdf/2604.14214v1",
+      "abs_url": "https://arxiv.org/abs/2604.14214v1",
+      "doi": "",
+      "tags": [
+        "ai",
+        "llm"
+      ],
+      "notes": "",
+      "local_pdf_path": "",
+      "added_at": "2026-07-15T19:03:01.500504"
+    },
+    {
+      "arxiv_id": "2602.11092",
+      "title": "MerLin: A Discovery Engine for Photonic and Hybrid Quantum Machine Learning",
+      "authors": [
+        "Cassandre Notton",
+        "Benjamin Stott",
+        "Philippe Schoeb",
+        "Anthony Walsh",
+        "Grégoire Leboucher",
+        "Vincent Espitalier",
+        "Vassilis Apostolou",
+        "Louis-Félix Vigneux",
+        "Alexia Salavrakos",
+        "Jean Senellart"
+      ],
+      "abstract": "Identifying where quantum models may offer practical benefits in near term quantum machine learning (QML) requires moving beyond isolated algorithmic proposals toward systematic and empirical exploration across models, datasets, and hardware constraints. We introduce MerLin, an open-source framework designed as a discovery engine for photonic and hybrid quantum machine learning. MerLin integrates optimized strong simulation of linear optical circuits into standard PyTorch and scikit learn workflows, enabling end-to-end differentiable training of quantum layers.   MerLin is designed around systematic benchmarking and reproducibility. As an initial contribution, we reproduce eighteen state-of-the-art photonic and hybrid QML works spanning kernel methods, reservoir computing, convolutional and recurrent architectures, generative models, and modern training paradigms. These reproductions are released as reusable, modular experiments that can be directly extended and adapted, establishing a shared experimental baseline consistent with empirical benchmarking methodologies widely adopted in modern artificial intelligence.   By embedding photonic quantum models within established machine learning ecosystems, MerLin allows practitioners to leverage existing tooling for ablation studies, cross-modality comparisons, and hybrid classical-quantum workflows. The framework already implements hardware-aware features, allowing tests on available quantum hardware while enabling exploration beyond its current capabilities, positioning MerLin as a forward-looking co-design tool linking algorithms, benchmarks, and hardware.",
+      "categories": [],
+      "published": "2026-02-11",
+      "updated": "2026-04-17",
+      "pdf_url": "https://arxiv.org/pdf/2602.11092v2",
+      "abs_url": "https://arxiv.org/abs/2602.11092v2",
+      "doi": "",
+      "tags": [
+        "quantum"
+      ],
+      "notes": "",
+      "local_pdf_path": "",
+      "added_at": "2026-07-15T19:03:11.121450"
+    },
+    {
+      "arxiv_id": "2512.13930",
+      "title": "Hierarchical Multi-agent Large Language Model Reasoning for Autonomous Functional Materials Discovery",
+      "authors": [
+        "Samuel Rothfarb",
+        "Megan C. Davis",
+        "Ivana Matanovic",
+        "Baikun Li",
+        "Edward F. Holby",
+        "Wilton J. M. Kort-Kamp"
+      ],
+      "abstract": "Artificial intelligence is reshaping scientific exploration, but most methods automate procedural tasks without engaging in scientific reasoning, limiting autonomy in discovery. We introduce Materials Agents for Simulation and Theory in Electronic-structure Reasoning (MASTER), an active learning framework where large language models autonomously design, execute, and interpret atomistic simulations. In MASTER, a multimodal system translates natural language into density functional theory workflows, while higher-level reasoning agents guide discovery through a hierarchy of strategies, including a single agent baseline and three multi-agent approaches: peer review, triage-ranking, and triage-forms. Across two chemical applications, CO adsorption on Cu-surface transition metal (M) adatoms and on M-N-C catalysts, reasoning-driven exploration reduces required atomistic simulations by up to 90% relative to trial-and-error selection. Reasoning trajectories reveal chemically grounded decisions that cannot be explained by stochastic sampling or semantic bias. Altogether, multi-agent collaboration accelerates materials discovery and marks a new paradigm for autonomous scientific exploration.",
+      "categories": [],
+      "published": "2025-12-15",
+      "updated": "2025-12-15",
+      "pdf_url": "https://arxiv.org/pdf/2512.13930v1",
+      "abs_url": "https://arxiv.org/abs/2512.13930v1",
+      "doi": "",
+      "tags": [
+        "ai",
+        "llm"
+      ],
+      "notes": "",
+      "local_pdf_path": "",
+      "added_at": "2026-07-15T19:03:01.500500"
+    },
+    {
+      "arxiv_id": "2512.10066",
+      "title": "Classifying Metamorphic versus Single-Fold Proteins with Statistical Learning and AlphaFold2",
+      "authors": [
+        "Yongkai Chen",
+        "Samuel WK Wong",
+        "SC Kou"
+      ],
+      "abstract": "The remarkable success of AlphaFold2 in providing accurate atomic-level prediction of protein structures from their amino acid sequence has transformed approaches to the protein folding problem. However, its core paradigm of mapping one sequence to one structure may only be appropriate for single-fold proteins with one stable conformation. Metamorphic proteins, which can adopt multiple distinct conformations, have conformational diversity that cannot be adequately modeled by AlphaFold2. Hence, classifying whether a given protein is metamorphic or single-fold remains a critical challenge for both laboratory experiments and computational methods. To address this challenge, we developed a novel classification framework by re-purposing AlphaFold2 to generate conformational ensembles via a multiple sequence alignment sampling method. From these ensembles, we extract a comprehensive set of features characterizing the conformational ensemble's modality and structural dispersion. A random forest classifier trained on a carefully curated benchmark dataset of known metamorphic and single-fold proteins achieves a mean AUC of 0.869 with cross-validation, demonstrating the effectiveness of our integrated approach. Furthermore, by applying our classifier to 600 randomly sampled proteins from the Protein Data Bank, we identified several potential metamorphic protein candidates -- including the 40S ribosomal protein S30, whose conformational change is crucial for its secondary function in antimicrobial defense. By combining AI-driven protein structure prediction with statistical learning, our work provides a powerful new approach for discovering metamorphic proteins and deepens our understanding of their role in their molecular function.",
+      "categories": [],
+      "published": "2025-12-10",
+      "updated": "2025-12-10",
+      "pdf_url": "https://arxiv.org/pdf/2512.10066v1",
+      "abs_url": "https://arxiv.org/abs/2512.10066v1",
+      "doi": "",
+      "tags": [
+        "protein",
+        "structural-biology"
+      ],
+      "notes": "",
+      "local_pdf_path": "",
+      "added_at": "2026-07-15T19:02:55.879733"
+    },
+    {
+      "arxiv_id": "2510.15939",
+      "title": "Hallucinations in AlphaFold3 for Intrinsically Disordered Proteins with disorder in Biological Process Residues",
+      "authors": [
+        "Shreya Gopalan",
+        "Sundar Narayanan"
+      ],
+      "abstract": "Protein structure prediction has advanced significantly with the introduction of AlphaFold3, a diffusion-based model capable of predicting complex biomolecular interactions across proteins, nucleic acids, small molecules, and ions. While AlphaFold3 demonstrates high accuracy in folded proteins, its performance on intrinsically disordered proteins (IDPs), which comprise 30 to 40 percent of the human proteome and play critical roles in transcription, signaling, and disease, remains less explored. This study evaluated AlphaFold3's predictions of IDPs with a focus on intrinsically disordered regions (IDRs) using 72 proteins curated from the DisProt database. Predictions were generated across multiple random seeds and ensemble outputs, and residue-level pLDDT scores were compared with experimental disorder annotations. Our analysis reveals that 32 percent of residues are misaligned with DisProt, with percent representing hallucinations where AlphaFold3 incorrectly predicts order in disordered regions or vice versa. Additionally, 10 percent of residues exhibited context-driven misalignment, suggesting that AlphaFold3 implicitly incorporates stable structural assumptions. Importantly, 18 percent of residues associated with biological processes showed hallucinations, raising concerns about downstream implications in drug discovery and disease research. These findings highlight the limitations of AlphaFold3 in modeling IDRs, the need for refined hallucination metrics beyond the pLDDT, and the importance of integrating experimental disorder data to improve prediction reliability.",
+      "categories": [],
+      "published": "2025-10-08",
+      "updated": "2025-11-11",
+      "pdf_url": "https://arxiv.org/pdf/2510.15939v2",
+      "abs_url": "https://arxiv.org/abs/2510.15939v2",
+      "doi": "",
+      "tags": [
+        "protein",
+        "structural-biology"
+      ],
+      "notes": "",
+      "local_pdf_path": "",
+      "added_at": "2026-07-15T19:02:49.069620"
+    },
+    {
+      "arxiv_id": "2508.14704",
+      "title": "MCP-Universe: Benchmarking Large Language Models with Real-World Model Context Protocol Servers",
+      "authors": [
+        "Ziyang Luo",
+        "Zhiqi Shen",
+        "Wenzhuo Yang",
+        "Zirui Zhao",
+        "Prathyusha Jwalapuram",
+        "Amrita Saha",
+        "Doyen Sahoo",
+        "Silvio Savarese",
+        "Caiming Xiong",
+        "Junnan Li"
+      ],
+      "abstract": "The Model Context Protocol has emerged as a transformative standard for connecting large language models to external data sources and tools, rapidly gaining adoption across major AI providers and development platforms. However, existing benchmarks are overly simplistic and fail to capture real application challenges such as long-horizon reasoning and large, unfamiliar tool spaces. To address this critical gap, we introduce MCP-Universe, the first comprehensive benchmark specifically designed to evaluate LLMs in realistic and hard tasks through interaction with real-world MCP servers. Our benchmark encompasses 6 core domains spanning 11 different MCP servers: Location Navigation, Repository Management, Financial Analysis, 3D Design, Browser Automation, and Web Searching. To ensure rigorous evaluation, we implement execution-based evaluators, including format evaluators for agent format compliance, static evaluators for time-invariant content matching, and dynamic evaluators that automatically retrieve real-time ground truth for temporally sensitive tasks. Through extensive evaluation of leading LLMs, we find that even SOTA models such as GPT-5 (43.72%), Grok-4 (33.33%) and Claude-4.0-Sonnet (29.44%) exhibit significant performance limitations. In addition, our benchmark poses a significant long-context challenge for LLM agents, as the number of input tokens increases rapidly with the number of interaction steps. Moreover, it introduces an unknown-tools challenge, as LLM agents often lack familiarity with the precise usage of the MCP servers. Notably, enterprise-level agents like Cursor cannot achieve better performance than standard ReAct frameworks. Beyond evaluation, we open-source our extensible evaluation framework with UI support, enabling researchers and practitioners to seamlessly integrate new agents and MCP servers while fostering innovation in the rapidly evolving MCP ecosystem.",
+      "categories": [],
+      "published": "2025-08-20",
+      "updated": "2025-08-20",
+      "pdf_url": "https://arxiv.org/pdf/2508.14704v1",
+      "abs_url": "https://arxiv.org/abs/2508.14704v1",
+      "doi": "",
+      "tags": [
+        "ai"
+      ],
+      "notes": "",
+      "local_pdf_path": "",
+      "added_at": "2026-07-15T19:03:09.217669"
+    },
+    {
+      "arxiv_id": "2508.04848",
+      "title": "Large Language Models Reasoning Abilities Under Non-Ideal Conditions After RL-Fine-Tuning",
+      "authors": [
+        "Chang Tian",
+        "Matthew B. Blaschko",
+        "Mingzhe Xing",
+        "Xiuxing Li",
+        "Yinliang Yue",
+        "Marie-Francine Moens"
+      ],
+      "abstract": "Reinforcement learning (RL) has become a key technique for enhancing the reasoning abilities of large language models (LLMs), with policy-gradient algorithms dominating the post-training stage because of their efficiency and effectiveness. However, most existing benchmarks evaluate large-language-model reasoning under idealized settings, overlooking performance in realistic, non-ideal scenarios. We identify three representative non-ideal scenarios with practical relevance: summary inference, fine-grained noise suppression, and contextual filtering. We introduce a new research direction guided by brain-science findings that human reasoning remains reliable under imperfect inputs. We formally define and evaluate these challenging scenarios. We fine-tune three LLMs and a state-of-the-art large vision-language model (LVLM) using RL with a representative policy-gradient algorithm and then test their performance on eight public datasets. Our results reveal that while RL fine-tuning improves baseline reasoning under idealized settings, performance declines significantly across all three non-ideal scenarios, exposing critical limitations in advanced reasoning capabilities. Although we propose a scenario-specific remediation method, our results suggest current methods leave these reasoning deficits largely unresolved. This work highlights that the reasoning abilities of large models are often overstated and underscores the importance of evaluating models under non-ideal scenarios. The code and data will be released at XXXX.",
+      "categories": [],
+      "published": "2025-08-06",
+      "updated": "2025-08-06",
+      "pdf_url": "https://arxiv.org/pdf/2508.04848v1",
+      "abs_url": "https://arxiv.org/abs/2508.04848v1",
+      "doi": "",
+      "tags": [
+        "ai",
+        "llm"
+      ],
+      "notes": "",
+      "local_pdf_path": "",
+      "added_at": "2026-07-15T19:03:01.500503"
+    },
+    {
+      "arxiv_id": "2506.06962",
+      "title": "AR-RAG: Autoregressive Retrieval Augmentation for Image Generation",
+      "authors": [
+        "Jingyuan Qi",
+        "Zhiyang Xu",
+        "Qifan Wang",
+        "Lifu Huang"
+      ],
+      "abstract": "We introduce Autoregressive Retrieval Augmentation (AR-RAG), a novel paradigm that enhances image generation by autoregressively incorporating knearest neighbor retrievals at the patch level. Unlike prior methods that perform a single, static retrieval before generation and condition the entire generation on fixed reference images, AR-RAG performs context-aware retrievals at each generation step, using prior-generated patches as queries to retrieve and incorporate the most relevant patch-level visual references, enabling the model to respond to evolving generation needs while avoiding limitations (e.g., over-copying, stylistic bias, etc.) prevalent in existing methods. To realize AR-RAG, we propose two parallel frameworks: (1) Distribution-Augmentation in Decoding (DAiD), a training-free plug-and-use decoding strategy that directly merges the distribution of model-predicted patches with the distribution of retrieved patches, and (2) Feature-Augmentation in Decoding (FAiD), a parameter-efficient fine-tuning method that progressively smooths the features of retrieved patches via multi-scale convolution operations and leverages them to augment the image generation process. We validate the effectiveness of AR-RAG on widely adopted benchmarks, including Midjourney-30K, GenEval and DPG-Bench, demonstrating significant performance gains over state-of-the-art image generation models.",
+      "categories": [],
+      "published": "2025-06-08",
+      "updated": "2025-06-14",
+      "pdf_url": "https://arxiv.org/pdf/2506.06962v3",
+      "abs_url": "https://arxiv.org/abs/2506.06962v3",
+      "doi": "",
+      "tags": [
+        "ai"
+      ],
+      "notes": "",
+      "local_pdf_path": "",
+      "added_at": "2026-07-15T19:03:05.351548"
+    },
+    {
+      "arxiv_id": "2506.11019",
+      "title": "Mind the Metrics: Patterns for Telemetry-Aware In-IDE AI Application Development using the Model Context Protocol (MCP)",
+      "authors": [
+        "Vincent Koc",
+        "Jacques Verre",
+        "Douglas Blank",
+        "Abigail Morgan"
+      ],
+      "abstract": "AI development environments are evolving into observability first platforms that integrate real time telemetry, prompt traces, and evaluation feedback into the developer workflow. This paper introduces telemetry aware integrated development environments (IDEs) enabled by the Model Context Protocol (MCP), a system that connects IDEs with prompt metrics, trace logs, and versioned control for real time refinement. We present design patterns for local prompt iteration, CI based optimization, and autonomous agents that adapt behavior using telemetry. Rather than focusing on a single algorithm, we describe an architecture that supports integration with frameworks like DSPy, PromptWizard, and Prompts as Programs. We demonstrate this through Opik, an open source MCP server for LLM telemetry, and position our approach within the emerging LLMOps ecosystem. This work lays a foundation for future research on prompt optimization, IDE agent tooling, and empirical benchmarking in telemetry rich AI development workflows.",
+      "categories": [],
+      "published": "2025-05-14",
+      "updated": "2025-05-14",
+      "pdf_url": "https://arxiv.org/pdf/2506.11019v1",
+      "abs_url": "https://arxiv.org/abs/2506.11019v1",
+      "doi": "",
+      "tags": [
+        "ai"
+      ],
+      "notes": "",
+      "local_pdf_path": "",
+      "added_at": "2026-07-15T19:03:09.217681"
+    },
+    {
+      "arxiv_id": "2505.02279",
+      "title": "A survey of agent interoperability protocols: Model Context Protocol (MCP), Agent Communication Protocol (ACP), Agent-to-Agent Protocol (A2A), and Agent Network Protocol (ANP)",
+      "authors": [
+        "Abul Ehtesham",
+        "Aditi Singh",
+        "Gaurav Kumar Gupta",
+        "Saket Kumar"
+      ],
+      "abstract": "Large language model powered autonomous agents demand robust, standardized protocols to integrate tools, share contextual data, and coordinate tasks across heterogeneous systems. Ad-hoc integrations are difficult to scale, secure, and generalize across domains. This survey examines four emerging agent communication protocols: Model Context Protocol (MCP), Agent Communication Protocol (ACP), Agent-to-Agent Protocol (A2A), and Agent Network Protocol (ANP), each addressing interoperability in deployment contexts. MCP provides a JSON-RPC client-server interface for secure tool invocation and typed data exchange. ACP defines a general-purpose communication protocol over RESTful HTTP, supporting MIME-typed multipart messages and synchronous and asynchronous interactions. Its lightweight and runtime-independent design enables scalable agent invocation, while features like session management, message routing, and integration with role-based and decentralized identifiers (DIDs). A2A enables peer-to-peer task delegation using capability-based Agent Cards, supporting secure and scalable collaboration across enterprise agent workflows. ANP supports open network agent discovery and secure collaboration using W3C decentralized identifiers DIDs and JSON-LD graphs. The protocols are compared across multiple dimensions, including interaction modes, discovery mechanisms, communication patterns, and security models. Based on the comparative analysis, a phased adoption roadmap is proposed: beginning with MCP for tool access, followed by ACP for structured, multimodal messaging session-aware interaction and both online and offline agent discovery across scalable, HTTP-based deployments A2A for collaborative task execution, and extending to ANP for decentralized agent marketplaces. This work provides a comprehensive foundation for designing secure, interoperable, and scalable ecosystems of LLM-powered agents.",
+      "categories": [],
+      "published": "2025-05-04",
+      "updated": "2025-05-23",
+      "pdf_url": "https://arxiv.org/pdf/2505.02279v2",
+      "abs_url": "https://arxiv.org/abs/2505.02279v2",
+      "doi": "",
+      "tags": [
+        "ai"
+      ],
+      "notes": "",
+      "local_pdf_path": "",
+      "added_at": "2026-07-15T19:03:09.217683"
+    },
+    {
+      "arxiv_id": "2504.19833",
+      "title": "Quantum Error Correction in Quaternionic Hilbert Spaces",
+      "authors": [
+        "Valentine Nyirahafashimana",
+        "Nurisya Mohd Shah",
+        "Umair Abdul Halim",
+        "Mohamed Othman",
+        "Sharifah Kartini Said Husain"
+      ],
+      "abstract": "We propose quaternion-based strategies for quantum error correction by extending quantum mechanics into quaternionic Hilbert spaces. Building on the properties of quaternionic quantum states, we define quaternionic analogues of Pauli operators and quantum gates, ensuring inner product preservation and Hilbert space conditions. A simple encoding scheme maps logical qubits into quaternionic systems, introducing natural redundancy and enhanced resilience against noise. We construct a quaternionic extension of the five-qubit code, introducing a framework of 15 syndrome measurements to detect quaternionic errors, including quaternionically rotated error components. Numerical estimates show that the quaternionic five-qubit code achieves a logical error threshold of approximately $p_{th} \\approx 0.015$, demonstrating improved performance compared to the standard complex-valued code. These results suggest a new pathway for quantum error correction in high-noise environments, leveraging the richer structure of quaternionic quantum mechanics to improve fault tolerance.",
+      "categories": [],
+      "published": "2025-04-28",
+      "updated": "2025-04-28",
+      "pdf_url": "https://arxiv.org/pdf/2504.19833v1",
+      "abs_url": "https://arxiv.org/abs/2504.19833v1",
+      "doi": "",
+      "tags": [
+        "quantum"
+      ],
+      "notes": "",
+      "local_pdf_path": "",
+      "added_at": "2026-07-15T19:03:13.727072"
+    },
+    {
+      "arxiv_id": "2504.17204",
+      "title": "Factually: Exploring Wearable Fact-Checking for Augmented Truth Discernment",
+      "authors": [
+        "Chitralekha Gupta",
+        "Hanjun Wu",
+        "Praveen Sasikumar",
+        "Shreyas Sridhar",
+        "Priambudi Bagaskara",
+        "Suranga Nanayakkara"
+      ],
+      "abstract": "Wearable devices are transforming human capabilities by seamlessly augmenting cognitive functions. In this position paper, we propose a voice-based, interactive learning companion designed to amplify and extend cognitive abilities through informal learning. Our vision is threefold: (1) to enable users to discover new knowledge on-the-go through contextual interactive quizzes, fostering critical thinking and mindfulness, (2) to proactively detect misinformation, empowering users to critically assess information in real time, and (3) to provide spoken language correction and prompting hints for second language learning and effective communication. As an initial step toward this vision, we present Factually - a proactive, wearable fact-checking system integrated into devices like smartwatches or rings. Factually discreetly alerts users to potential falsehoods via vibrotactile feedback, helping them assess information critically. We demonstrate its utility through three illustrative scenarios, highlighting its potential to extend cognitive abilities for real-time misinformation detection. Early qualitative feedback suggests that Factually can enhance users' fact-checking capabilities, offering both practical and experiential benefits.",
+      "categories": [],
+      "published": "2025-04-24",
+      "updated": "2025-04-24",
+      "pdf_url": "https://arxiv.org/pdf/2504.17204v1",
+      "abs_url": "https://arxiv.org/abs/2504.17204v1",
+      "doi": "",
+      "tags": [
+        "ai"
+      ],
+      "notes": "",
+      "local_pdf_path": "",
+      "added_at": "2026-07-15T19:03:05.351562"
+    },
+    {
+      "arxiv_id": "2504.14689",
+      "title": "Designing AI Systems that Augment Human Performed vs. Demonstrated Critical Thinking",
+      "authors": [
+        "Katelyn Xiaoying Mei",
+        "Nic Weber"
+      ],
+      "abstract": "The recent rapid advancement of LLM-based AI systems has accelerated our search and production of information. While the advantages brought by these systems seemingly improve the performance or efficiency of human activities, they do not necessarily enhance human capabilities. Recent research has started to examine the impact of generative AI on individuals' cognitive abilities, especially critical thinking. Based on definitions of critical thinking across psychology and education, this position paper proposes the distinction between demonstrated and performed critical thinking in the era of generative AI and discusses the implication of this distinction in research and development of AI systems that aim to augment human critical thinking.",
+      "categories": [],
+      "published": "2025-04-20",
+      "updated": "2025-04-20",
+      "pdf_url": "https://arxiv.org/pdf/2504.14689v1",
+      "abs_url": "https://arxiv.org/abs/2504.14689v1",
+      "doi": "",
+      "tags": [
+        "ai"
+      ],
+      "notes": "",
+      "local_pdf_path": "",
+      "added_at": "2026-07-15T19:03:05.351565"
+    },
+    {
+      "arxiv_id": "2504.13684",
+      "title": "Intelligent Interaction Strategies for Context-Aware Cognitive Augmentation",
+      "authors": [
+        "Xiangrong",
+        "Zhu",
+        "Yuan Xu",
+        "Tianjian Liu",
+        "Jingwei Sun",
+        "Yu Zhang",
+        "Xin Tong"
+      ],
+      "abstract": "Human cognition is constrained by processing limitations, leading to cognitive overload and inefficiencies in knowledge synthesis and decision-making. Large Language Models (LLMs) present an opportunity for cognitive augmentation, but their current reactive nature limits their real-world applicability. This position paper explores the potential of context-aware cognitive augmentation, where LLMs dynamically adapt to users' cognitive states and task environments to provide appropriate support. Through a think-aloud study in an exhibition setting, we examine how individuals interact with multi-modal information and identify key cognitive challenges in structuring, retrieving, and applying knowledge. Our findings highlight the need for AI-driven cognitive support systems that integrate real-time contextual awareness, personalized reasoning assistance, and socially adaptive interactions. We propose a framework for AI augmentation that seamlessly transitions between real-time cognitive support and post-experience knowledge organization, contributing to the design of more effective human-centered AI systems.",
+      "categories": [],
+      "published": "2025-04-18",
+      "updated": "2025-04-18",
+      "pdf_url": "https://arxiv.org/pdf/2504.13684v1",
+      "abs_url": "https://arxiv.org/abs/2504.13684v1",
+      "doi": "",
+      "tags": [
+        "ai"
+      ],
+      "notes": "",
+      "local_pdf_path": "",
+      "added_at": "2026-07-15T19:03:05.351560"
+    },
+    {
+      "arxiv_id": "2504.06806",
+      "title": "Mass Balance Approximation of Unfolding Improves Potential-Like Methods for Protein Stability Predictions",
+      "authors": [
+        "Ivan Rossi",
+        "Guido Barducci",
+        "Tiziana Sanavia",
+        "Paola Turina",
+        "Emidio Capriotti",
+        "Piero Fariselli"
+      ],
+      "abstract": "The prediction of protein stability changes following single-point mutations plays a pivotal role in computational biology, particularly in areas like drug discovery, enzyme reengineering, and genetic disease analysis. Although deep-learning strategies have pushed the field forward, their use in standard workflows remains limited due to resource demands. Conversely, potential-like methods are fast, intuitive, and efficient. Yet, these typically estimate Gibbs free energy shifts without considering the free-energy variations in the unfolded protein state, an omission that may breach mass balance and diminish accuracy. This study shows that incorporating a mass-balance correction (MBC) to account for the unfolded state significantly enhances these methods. While many machine learning models partially model this balance, our analysis suggests that a refined representation of the unfolded state may improve the predictive performance.",
+      "categories": [],
+      "published": "2025-04-09",
+      "updated": "2025-04-09",
+      "pdf_url": "https://arxiv.org/pdf/2504.06806v1",
+      "abs_url": "https://arxiv.org/abs/2504.06806v1",
+      "doi": "",
+      "tags": [
+        "protein",
+        "structural-biology"
+      ],
+      "notes": "",
+      "local_pdf_path": "",
+      "added_at": "2026-07-15T19:02:49.069611"
+    },
+    {
+      "arxiv_id": "2411.18583",
+      "title": "Automated Literature Review Using NLP Techniques and LLM-Based Retrieval-Augmented Generation",
+      "authors": [
+        "Nurshat Fateh Ali",
+        "Md. Mahdi Mohtasim",
+        "Shakil Mosharrof",
+        "T. Gopi Krishna"
+      ],
+      "abstract": "This research presents and compares multiple approaches to automate the generation of literature reviews using several Natural Language Processing (NLP) techniques and retrieval-augmented generation (RAG) with a Large Language Model (LLM). The ever-increasing number of research articles provides a huge challenge for manual literature review. It has resulted in an increased demand for automation. Developing a system capable of automatically generating the literature reviews from only the PDF files as input is the primary objective of this research work. The effectiveness of several Natural Language Processing (NLP) strategies, such as the frequency-based method (spaCy), the transformer model (Simple T5), and retrieval-augmented generation (RAG) with Large Language Model (GPT-3.5-turbo), is evaluated to meet the primary objective. The SciTLDR dataset is chosen for this research experiment and three distinct techniques are utilized to implement three different systems for auto-generating the literature reviews. The ROUGE scores are used for the evaluation of all three systems. Based on the evaluation, the Large Language Model GPT-3.5-turbo achieved the highest ROUGE-1 score, 0.364. The transformer model comes in second place and spaCy is at the last position. Finally, a graphical user interface is created for the best system based on the large language model.",
+      "categories": [],
+      "published": "2024-11-27",
+      "updated": "2024-11-27",
+      "pdf_url": "https://arxiv.org/pdf/2411.18583v1",
+      "abs_url": "https://arxiv.org/abs/2411.18583v1",
+      "doi": "",
+      "tags": [
+        "ai"
+      ],
+      "notes": "",
+      "local_pdf_path": "",
+      "added_at": "2026-07-15T19:03:05.351567"
+    },
+    {
+      "arxiv_id": "2410.08355",
+      "title": "Metalic: Meta-Learning In-Context with Protein Language Models",
+      "authors": [
+        "Jacob Beck",
+        "Shikha Surana",
+        "Manus McAuliffe",
+        "Oliver Bent",
+        "Thomas D. Barrett",
+        "Juan Jose Garau Luis",
+        "Paul Duckworth"
+      ],
+      "abstract": "Predicting the biophysical and functional properties of proteins is essential for in silico protein design. Machine learning has emerged as a promising technique for such prediction tasks. However, the relative scarcity of in vitro annotations means that these models often have little, or no, specific data on the desired fitness prediction task. As a result of limited data, protein language models (PLMs) are typically trained on general protein sequence modeling tasks, and then fine-tuned, or applied zero-shot, to protein fitness prediction. When no task data is available, the models make strong assumptions about the correlation between the protein sequence likelihood and fitness scores. In contrast, we propose meta-learning over a distribution of standard fitness prediction tasks, and demonstrate positive transfer to unseen fitness prediction tasks. Our method, called Metalic (Meta-Learning In-Context), uses in-context learning and fine-tuning, when data is available, to adapt to new tasks. Crucially, fine-tuning enables considerable generalization, even though it is not accounted for during meta-training. Our fine-tuned models achieve strong results with 18 times fewer parameters than state-of-the-art models. Moreover, our method sets a new state-of-the-art in low-data settings on ProteinGym, an established fitness-prediction benchmark. Due to data scarcity, we believe meta-learning will play a pivotal role in advancing protein engineering.",
+      "categories": [],
+      "published": "2024-10-10",
+      "updated": "2025-07-15",
+      "pdf_url": "https://arxiv.org/pdf/2410.08355v3",
+      "abs_url": "https://arxiv.org/abs/2410.08355v3",
+      "doi": "",
+      "tags": [
+        "protein",
+        "structural-biology"
+      ],
+      "notes": "",
+      "local_pdf_path": "",
+      "added_at": "2026-07-15T19:02:58.674675"
+    },
+    {
+      "arxiv_id": "2409.05211",
+      "title": "ICML Topological Deep Learning Challenge 2024: Beyond the Graph Domain",
+      "authors": [
+        "Guillermo Bernárdez",
+        "Lev Telyatnikov",
+        "Marco Montagna",
+        "Federica Baccini",
+        "Mathilde Papillon",
+        "Miquel Ferriol-Galmés",
+        "Mustafa Hajij",
+        "Theodore Papamarkou",
+        "Maria Sofia Bucarelli",
+        "Olga Zaghen",
+        "Johan Mathe",
+        "Audun Myers",
+        "Scott Mahan",
+        "Hansen Lillemark",
+        "Sharvaree Vadgama",
+        "Erik Bekkers",
+        "Tim Doster",
+        "Tegan Emerson",
+        "Henry Kvinge",
+        "Katrina Agate",
+        "Nesreen K Ahmed",
+        "Pengfei Bai",
+        "Michael Banf",
+        "Claudio Battiloro",
+        "Maxim Beketov",
+        "Paul Bogdan",
+        "Martin Carrasco",
+        "Andrea Cavallo",
+        "Yun Young Choi",
+        "George Dasoulas",
+        "Matouš Elphick",
+        "Giordan Escalona",
+        "Dominik Filipiak",
+        "Halley Fritze",
+        "Thomas Gebhart",
+        "Manel Gil-Sorribes",
+        "Salvish Goomanee",
+        "Victor Guallar",
+        "Liliya Imasheva",
+        "Andrei Irimia",
+        "Hongwei Jin",
+        "Graham Johnson",
+        "Nikos Kanakaris",
+        "Boshko Koloski",
+        "Veljko Kovač",
+        "Manuel Lecha",
+        "Minho Lee",
+        "Pierrick Leroy",
+        "Theodore Long",
+        "German Magai",
+        "Alvaro Martinez",
+        "Marissa Masden",
+        "Sebastian Mežnar",
+        "Bertran Miquel-Oliver",
+        "Alexis Molina",
+        "Alexander Nikitin",
+        "Marco Nurisso",
+        "Matt Piekenbrock",
+        "Yu Qin",
+        "Patryk Rygiel",
+        "Alessandro Salatiello",
+        "Max Schattauer",
+        "Pavel Snopov",
+        "Julian Suk",
+        "Valentina Sánchez",
+        "Mauricio Tec",
+        "Francesco Vaccarino",
+        "Jonas Verhellen",
+        "Frederic Wantiez",
+        "Alexander Weers",
+        "Patrik Zajec",
+        "Blaž Škrlj",
+        "Nina Miolane"
+      ],
+      "abstract": "This paper describes the 2nd edition of the ICML Topological Deep Learning Challenge that was hosted within the ICML 2024 ELLIS Workshop on Geometry-grounded Representation Learning and Generative Modeling (GRaM). The challenge focused on the problem of representing data in different discrete topological domains in order to bridge the gap between Topological Deep Learning (TDL) and other types of structured datasets (e.g. point clouds, graphs). Specifically, participants were asked to design and implement topological liftings, i.e. mappings between different data structures and topological domains --like hypergraphs, or simplicial/cell/combinatorial complexes. The challenge received 52 submissions satisfying all the requirements. This paper introduces the main scope of the challenge, and summarizes the main results and findings.",
+      "categories": [],
+      "published": "2024-09-08",
+      "updated": "2024-09-08",
+      "pdf_url": "https://arxiv.org/pdf/2409.05211v1",
+      "abs_url": "https://arxiv.org/abs/2409.05211v1",
+      "doi": "",
+      "tags": [
+        "protein",
+        "structural-biology"
+      ],
+      "notes": "",
+      "local_pdf_path": "",
+      "added_at": "2026-07-15T19:02:58.674677"
+    },
+    {
+      "arxiv_id": "2404.12511",
+      "title": "Generalizing Machine Learning Evaluation through the Integration of Shannon Entropy and Rough Set Theory",
+      "authors": [
+        "Olga Cherednichenko",
+        "Dmytro Chernyshov",
+        "Dmytro Sytnikov",
+        "Polina Sytnikova"
+      ],
+      "abstract": "This research paper delves into the innovative integration of Shannon entropy and rough set theory, presenting a novel approach to generalize the evaluation approach in machine learning. The conventional application of entropy, primarily focused on information uncertainty, is extended through its combination with rough set theory to offer a deeper insight into data's intrinsic structure and the interpretability of machine learning models. We introduce a comprehensive framework that synergizes the granularity of rough set theory with the uncertainty quantification of Shannon entropy, applied across a spectrum of machine learning algorithms. Our methodology is rigorously tested on various datasets, showcasing its capability to not only assess predictive performance but also to illuminate the underlying data complexity and model robustness. The results underscore the utility of this integrated approach in enhancing the evaluation landscape of machine learning, offering a multi-faceted perspective that balances accuracy with a profound understanding of data attributes and model dynamics. This paper contributes a groundbreaking perspective to machine learning evaluation, proposing a method that encapsulates a holistic view of model performance, thereby facilitating more informed decision-making in model selection and application.",
+      "categories": [],
+      "published": "2024-04-18",
+      "updated": "2024-04-18",
+      "pdf_url": "https://arxiv.org/pdf/2404.12511v1",
+      "abs_url": "https://arxiv.org/abs/2404.12511v1",
+      "doi": "",
+      "tags": [
+        "quantum"
+      ],
+      "notes": "",
+      "local_pdf_path": "",
+      "added_at": "2026-07-15T19:03:11.121465"
+    },
+    {
+      "arxiv_id": "2402.11651",
+      "title": "Learning From Failure: Integrating Negative Examples when Fine-tuning Large Language Models as Agents",
+      "authors": [
+        "Renxi Wang",
+        "Haonan Li",
+        "Xudong Han",
+        "Yixuan Zhang",
+        "Timothy Baldwin"
+      ],
+      "abstract": "Large language models (LLMs) have achieved success in acting as agents, which interact with environments through tools such as search engines. However, LLMs are optimized for language generation instead of tool use during training or alignment, limiting their effectiveness as agents. To resolve this problem, previous work has first collected interaction trajectories between LLMs and environments, using only trajectories that successfully finished the task to fine-tune smaller models, making fine-tuning data scarce and acquiring it both difficult and costly. Discarding failed trajectories also leads to significant wastage of data and resources and limits the possible optimization paths during fine-tuning. In this paper, we argue that unsuccessful trajectories offer valuable insights, and LLMs can learn from these trajectories through appropriate quality control and fine-tuning strategies. By simply adding a prefix or suffix that tells the model whether to generate a successful trajectory during training, we improve model performance by a large margin on mathematical reasoning, multi-hop question answering, and strategic question answering tasks. We further analyze the inference results and find that our method provides a better trade-off between valuable information and errors in unsuccessful trajectories. To our knowledge, we are the first to demonstrate the value of negative trajectories and their application in agent-tunning scenarios. Our findings offer guidance for developing better agent-tuning methods and low-resource data usage techniques.",
+      "categories": [],
+      "published": "2024-02-18",
+      "updated": "2024-04-16",
+      "pdf_url": "https://arxiv.org/pdf/2402.11651v2",
+      "abs_url": "https://arxiv.org/abs/2402.11651v2",
+      "doi": "",
+      "tags": [
+        "ai",
+        "llm"
+      ],
+      "notes": "",
+      "local_pdf_path": "",
+      "added_at": "2026-07-15T19:03:01.500488"
+    },
+    {
+      "arxiv_id": "2309.02144",
+      "title": "Making Large Language Models Better Reasoners with Alignment",
+      "authors": [
+        "Peiyi Wang",
+        "Lei Li",
+        "Liang Chen",
+        "Feifan Song",
+        "Binghuai Lin",
+        "Yunbo Cao",
+        "Tianyu Liu",
+        "Zhifang Sui"
+      ],
+      "abstract": "Reasoning is a cognitive process of using evidence to reach a sound conclusion. The reasoning capability is essential for large language models (LLMs) to serve as the brain of the artificial general intelligence agent. Recent studies reveal that fine-tuning LLMs on data with the chain of thought (COT) reasoning process can significantly enhance their reasoning capabilities. However, we find that the fine-tuned LLMs suffer from an \\textit{Assessment Misalignment} problem, i.e., they frequently assign higher scores to subpar COTs, leading to potential limitations in their reasoning abilities. To address this problem, we introduce an \\textit{Alignment Fine-Tuning (AFT)} paradigm, which involves three steps: 1) fine-tuning LLMs with COT training data; 2) generating multiple COT responses for each question, and categorizing them into positive and negative ones based on whether they achieve the correct answer; 3) calibrating the scores of positive and negative responses given by LLMs with a novel constraint alignment loss. Specifically, the constraint alignment loss has two objectives: a) Alignment, which guarantees that positive scores surpass negative scores to encourage answers with high-quality COTs; b) Constraint, which keeps the negative scores confined to a reasonable range to prevent the model degradation. Beyond just the binary positive and negative feedback, the constraint alignment loss can be seamlessly adapted to the ranking situations when ranking feedback is accessible. Furthermore, we also delve deeply into recent ranking-based alignment methods, such as DPO, RRHF, and PRO, and discover that the constraint, which has been overlooked by these approaches, is also crucial for their performance. Extensive experiments on four reasoning benchmarks with both binary and ranking feedback demonstrate the effectiveness of AFT.",
+      "categories": [],
+      "published": "2023-09-05",
+      "updated": "2023-09-05",
+      "pdf_url": "https://arxiv.org/pdf/2309.02144v1",
+      "abs_url": "https://arxiv.org/abs/2309.02144v1",
+      "doi": "",
+      "tags": [
+        "ai",
+        "llm"
+      ],
+      "notes": "",
+      "local_pdf_path": "",
+      "added_at": "2026-07-15T19:03:01.500502"
+    },
+    {
+      "arxiv_id": "2306.11113",
+      "title": "Learn to Accumulate Evidence from All Training Samples: Theory and Practice",
+      "authors": [
+        "Deep Pandey",
+        "Qi Yu"
+      ],
+      "abstract": "Evidential deep learning, built upon belief theory and subjective logic, offers a principled and computationally efficient way to turn a deterministic neural network uncertainty-aware. The resultant evidential models can quantify fine-grained uncertainty using the learned evidence. To ensure theoretically sound evidential models, the evidence needs to be non-negative, which requires special activation functions for model training and inference. This constraint often leads to inferior predictive performance compared to standard softmax models, making it challenging to extend them to many large-scale datasets. To unveil the real cause of this undesired behavior, we theoretically investigate evidential models and identify a fundamental limitation that explains the inferior performance: existing evidential activation functions create zero evidence regions, which prevent the model to learn from training samples falling into such regions. A deeper analysis of evidential activation functions based on our theoretical underpinning inspires the design of a novel regularizer that effectively alleviates this fundamental limitation. Extensive experiments over many challenging real-world datasets and settings confirm our theoretical findings and demonstrate the effectiveness of our proposed approach.",
+      "categories": [],
+      "published": "2023-06-19",
+      "updated": "2023-06-24",
+      "pdf_url": "https://arxiv.org/pdf/2306.11113v2",
+      "abs_url": "https://arxiv.org/abs/2306.11113v2",
+      "doi": "",
+      "tags": [
+        "protein",
+        "structural-biology"
+      ],
+      "notes": "",
+      "local_pdf_path": "",
+      "added_at": "2026-07-15T19:02:58.674661"
+    },
+    {
+      "arxiv_id": "2306.04338",
+      "title": "Changing Data Sources in the Age of Machine Learning for Official Statistics",
+      "authors": [
+        "Cedric De Boom",
+        "Michael Reusens"
+      ],
+      "abstract": "Data science has become increasingly essential for the production of official statistics, as it enables the automated collection, processing, and analysis of large amounts of data. With such data science practices in place, it enables more timely, more insightful and more flexible reporting. However, the quality and integrity of data-science-driven statistics rely on the accuracy and reliability of the data sources and the machine learning techniques that support them. In particular, changes in data sources are inevitable to occur and pose significant risks that are crucial to address in the context of machine learning for official statistics.   This paper gives an overview of the main risks, liabilities, and uncertainties associated with changing data sources in the context of machine learning for official statistics. We provide a checklist of the most prevalent origins and causes of changing data sources; not only on a technical level but also regarding ownership, ethics, regulation, and public perception. Next, we highlight the repercussions of changing data sources on statistical reporting. These include technical effects such as concept drift, bias, availability, validity, accuracy and completeness, but also the neutrality and potential discontinuation of the statistical offering. We offer a few important precautionary measures, such as enhancing robustness in both data sourcing and statistical techniques, and thorough monitoring. In doing so, machine learning-based official statistics can maintain integrity, reliability, consistency, and relevance in policy-making, decision-making, and public discourse.",
+      "categories": [],
+      "published": "2023-06-07",
+      "updated": "2023-06-07",
+      "pdf_url": "https://arxiv.org/pdf/2306.04338v1",
+      "abs_url": "https://arxiv.org/abs/2306.04338v1",
+      "doi": "",
+      "tags": [
+        "quantum"
+      ],
+      "notes": "",
+      "local_pdf_path": "",
+      "added_at": "2026-07-15T19:03:11.121461"
+    },
+    {
+      "arxiv_id": "2301.00942",
+      "title": "Deep Learning and Computational Physics (Lecture Notes)",
+      "authors": [
+        "Deep Ray",
+        "Orazio Pinti",
+        "Assad A. Oberai"
+      ],
+      "abstract": "These notes were compiled as lecture notes for a course developed and taught at the University of the Southern California. They should be accessible to a typical engineering graduate student with a strong background in Applied Mathematics.   The main objective of these notes is to introduce a student who is familiar with concepts in linear algebra and partial differential equations to select topics in deep learning. These lecture notes exploit the strong connections between deep learning algorithms and the more conventional techniques of computational physics to achieve two goals. First, they use concepts from computational physics to develop an understanding of deep learning algorithms. Not surprisingly, many concepts in deep learning can be connected to similar concepts in computational physics, and one can utilize this connection to better understand these algorithms. Second, several novel deep learning algorithms can be used to solve challenging problems in computational physics. Thus, they offer someone who is interested in modeling a physical phenomena with a complementary set of tools.",
+      "categories": [],
+      "published": "2023-01-03",
+      "updated": "2023-01-03",
+      "pdf_url": "https://arxiv.org/pdf/2301.00942v1",
+      "abs_url": "https://arxiv.org/abs/2301.00942v1",
+      "doi": "",
+      "tags": [
+        "protein",
+        "structural-biology"
+      ],
+      "notes": "",
+      "local_pdf_path": "",
+      "added_at": "2026-07-15T19:02:58.674678"
+    },
+    {
+      "arxiv_id": "2208.09652",
+      "title": "Unsupervisedly Prompting AlphaFold2 for Few-Shot Learning of Accurate Folding Landscape and Protein Structure Prediction",
+      "authors": [
+        "Jun Zhang",
+        "Sirui Liu",
+        "Mengyun Chen",
+        "Haotian Chu",
+        "Min Wang",
+        "Zidong Wang",
+        "Jialiang Yu",
+        "Ningxi Ni",
+        "Fan Yu",
+        "Diqing Chen",
+        "Yi Isaac Yang",
+        "Boxin Xue",
+        "Lijiang Yang",
+        "Yuan Liu",
+        "Yi Qin Gao"
+      ],
+      "abstract": "Data-driven predictive methods which can efficiently and accurately transform protein sequences into biologically active structures are highly valuable for scientific research and medical development. Determining accurate folding landscape using co-evolutionary information is fundamental to the success of modern protein structure prediction methods. As the state of the art, AlphaFold2 has dramatically raised the accuracy without performing explicit co-evolutionary analysis. Nevertheless, its performance still shows strong dependence on available sequence homologs. Based on the interrogation on the cause of such dependence, we presented EvoGen, a meta generative model, to remedy the underperformance of AlphaFold2 for poor MSA targets. By prompting the model with calibrated or virtually generated homologue sequences, EvoGen helps AlphaFold2 fold accurately in low-data regime and even achieve encouraging performance with single-sequence predictions. Being able to make accurate predictions with few-shot MSA not only generalizes AlphaFold2 better for orphan sequences, but also democratizes its use for high-throughput applications. Besides, EvoGen combined with AlphaFold2 yields a probabilistic structure generation method which could explore alternative conformations of protein sequences, and the task-aware differentiable algorithm for sequence generation will benefit other related tasks including protein design.",
+      "categories": [],
+      "published": "2022-08-20",
+      "updated": "2023-10-08",
+      "pdf_url": "https://arxiv.org/pdf/2208.09652v2",
+      "abs_url": "https://arxiv.org/abs/2208.09652v2",
+      "doi": "",
+      "tags": [
+        "protein",
+        "structural-biology"
+      ],
+      "notes": "",
+      "local_pdf_path": "",
+      "added_at": "2026-07-15T19:02:55.879735"
+    },
+    {
+      "arxiv_id": "2207.07410",
+      "title": "AlphaFold predicts the most complex protein knot and composite protein knots",
+      "authors": [
+        "Maarten A. Brems",
+        "Robert Runkel",
+        "Todd O. Yeates",
+        "Peter Virnau"
+      ],
+      "abstract": "The computer artificial intelligence system AlphaFold has recently predicted previously unknown three-dimensional structures of thousands of proteins. Focusing on the subset with high-confidence scores, we algorithmically analyze these predictions for cases where the protein backbone exhibits rare topological complexity, i.e. knotting. Amongst others, we discovered a $7_1$-knot, the most topologically complex knot ever found in a protein, as well several 6-crossing composite knots comprised of two methyltransferase or carbonic anhydrase domains, each containing a simple trefoil knot. These deeply embedded composite knots occur evidently by gene duplication and interconnection of knotted dimers. Finally, we report two new five-crossing knots including the first $5_1$-knot. Our list of analyzed structures forms the basis for future experimental studies to confirm these novel knotted topologies and to explore their complex folding mechanisms.",
+      "categories": [],
+      "published": "2022-07-15",
+      "updated": "2022-07-15",
+      "pdf_url": "https://arxiv.org/pdf/2207.07410v1",
+      "abs_url": "https://arxiv.org/abs/2207.07410v1",
+      "doi": "",
+      "tags": [
+        "protein",
+        "structural-biology"
+      ],
+      "notes": "",
+      "local_pdf_path": "",
+      "added_at": "2026-07-15T19:02:49.069609"
+    },
+    {
+      "arxiv_id": "2201.12150",
+      "title": "Learning Curves for Decision Making in Supervised Machine Learning: A Survey",
+      "authors": [
+        "Felix Mohr",
+        "Jan N. van Rijn"
+      ],
+      "abstract": "Learning curves are a concept from social sciences that has been adopted in the context of machine learning to assess the performance of a learning algorithm with respect to a certain resource, e.g., the number of training examples or the number of training iterations. Learning curves have important applications in several machine learning contexts, most notably in data acquisition, early stopping of model training, and model selection. For instance, learning curves can be used to model the performance of the combination of an algorithm and its hyperparameter configuration, providing insights into their potential suitability at an early stage and often expediting the algorithm selection process. Various learning curve models have been proposed to use learning curves for decision making. Some of these models answer the binary decision question of whether a given algorithm at a certain budget will outperform a certain reference performance, whereas more complex models predict the entire learning curve of an algorithm. We contribute a framework that categorises learning curve approaches using three criteria: the decision-making situation they address, the intrinsic learning curve question they answer and the type of resources they use. We survey papers from the literature and classify them into this framework.",
+      "categories": [],
+      "published": "2022-01-28",
+      "updated": "2025-01-28",
+      "pdf_url": "https://arxiv.org/pdf/2201.12150v2",
+      "abs_url": "https://arxiv.org/abs/2201.12150v2",
+      "doi": "",
+      "tags": [
+        "quantum"
+      ],
+      "notes": "",
+      "local_pdf_path": "",
+      "added_at": "2026-07-15T19:03:11.121466"
+    },
+    {
+      "arxiv_id": "2105.04026",
+      "title": "The Modern Mathematics of Deep Learning",
+      "authors": [
+        "Julius Berner",
+        "Philipp Grohs",
+        "Gitta Kutyniok",
+        "Philipp Petersen"
+      ],
+      "abstract": "We describe the new field of mathematical analysis of deep learning. This field emerged around a list of research questions that were not answered within the classical framework of learning theory. These questions concern: the outstanding generalization power of overparametrized neural networks, the role of depth in deep architectures, the apparent absence of the curse of dimensionality, the surprisingly successful optimization performance despite the non-convexity of the problem, understanding what features are learned, why deep architectures perform exceptionally well in physical problems, and which fine aspects of an architecture affect the behavior of a learning task in which way. We present an overview of modern approaches that yield partial answers to these questions. For selected approaches, we describe the main ideas in more detail.",
+      "categories": [],
+      "published": "2021-05-09",
+      "updated": "2023-02-08",
+      "pdf_url": "https://arxiv.org/pdf/2105.04026v2",
+      "abs_url": "https://arxiv.org/abs/2105.04026v2",
+      "doi": "",
+      "tags": [
+        "protein",
+        "structural-biology"
+      ],
+      "notes": "",
+      "local_pdf_path": "",
+      "added_at": "2026-07-15T19:02:58.674673"
+    },
+    {
+      "arxiv_id": "2006.16189",
+      "title": "DOME: Recommendations for supervised machine learning validation in biology",
+      "authors": [
+        "Ian Walsh",
+        "Dmytro Fishman",
+        "Dario Garcia-Gasulla",
+        "Tiina Titma",
+        "Gianluca Pollastri",
+        "The ELIXIR Machine Learning focus group",
+        "Jen Harrow",
+        "Fotis E. Psomopoulos",
+        "Silvio C. E. Tosatto"
+      ],
+      "abstract": "Modern biology frequently relies on machine learning to provide predictions and improve decision processes. There have been recent calls for more scrutiny on machine learning performance and possible limitations. Here we present a set of community-wide recommendations aiming to help establish standards of supervised machine learning validation in biology. Adopting a structured methods description for machine learning based on data, optimization, model, evaluation (DOME) will aim to help both reviewers and readers to better understand and assess the performance and limitations of a method or outcome. The recommendations are formulated as questions to anyone wishing to pursue implementation of a machine learning algorithm. Answers to these questions can be easily included in the supplementary material of published papers.",
+      "categories": [],
+      "published": "2020-06-25",
+      "updated": "2021-01-07",
+      "pdf_url": "https://arxiv.org/pdf/2006.16189v4",
+      "abs_url": "https://arxiv.org/abs/2006.16189v4",
+      "doi": "",
+      "tags": [
+        "quantum"
+      ],
+      "notes": "",
+      "local_pdf_path": "",
+      "added_at": "2026-07-15T19:03:11.121463"
+    },
+    {
+      "arxiv_id": "1909.06210",
+      "title": "Quantum supremacy and random circuits",
+      "authors": [
+        "Ramis Movassagh"
+      ],
+      "abstract": "As Moore's law reaches its limits, quantum computers are emerging with the promise of dramatically outperforming classical computers. We have witnessed the advent of quantum processors with over $50$ quantum bits (qubits), which are expected to be beyond the reach of classical simulation. Quantum supremacy is the event at which the old Extended Church-Turing Thesis is overturned: A quantum computer performs a task that is practically impossible for any classical (super)computer. The demonstration requires both a solid theoretical guarantee and an experimental realization. The lead candidate is Random Circuit Sampling (RCS), which is the task of sampling from the output distribution of random quantum circuits. Google recently announced a $53-$qubit experimental demonstration of RCS. Soon after, classical algorithms appeared that challenge the supremacy of random circuits by estimating their outputs. How hard is it to classically simulate the output of random quantum circuits?   We prove that estimating the output probabilities of random quantum circuits is formidably hard ($\\#P$-Hard) for any classical computer. This makes RCS the strongest candidate for demonstrating quantum supremacy relative to all other proposals. The robustness to the estimation error that we prove may serve as a new hardness criterion for the performance of classical algorithms. To achieve this, we introduce the Cayley path interpolation between any two gates of a quantum computation and convolve recent advances in quantum complexity and information with probability and random matrices. Furthermore, we apply algebraic geometry to generalize the well-known Berlekamp-Welch algorithm that is widely used in coding theory and cryptography. Our results imply that there is an exponential hardness barrier for the classical simulation of most quantum circuits.",
+      "categories": [],
+      "published": "2019-09-11",
+      "updated": "2020-11-09",
+      "pdf_url": "https://arxiv.org/pdf/1909.06210v4",
+      "abs_url": "https://arxiv.org/abs/1909.06210v4",
+      "doi": "",
+      "tags": [
+        "quantum"
+      ],
+      "notes": "",
+      "local_pdf_path": "",
+      "added_at": "2026-07-15T19:03:16.652897"
+    },
+    {
+      "arxiv_id": "1905.00444",
+      "title": "Establishing the Quantum Supremacy Frontier with a 281 Pflop/s Simulation",
+      "authors": [
+        "Benjamin Villalonga",
+        "Dmitry Lyakh",
+        "Sergio Boixo",
+        "Hartmut Neven",
+        "Travis S. Humble",
+        "Rupak Biswas",
+        "Eleanor G. Rieffel",
+        "Alan Ho",
+        "Salvatore Mandrà"
+      ],
+      "abstract": "Noisy Intermediate-Scale Quantum (NISQ) computers are entering an era in which they can perform computational tasks beyond the capabilities of the most powerful classical computers, thereby achieving \"Quantum Supremacy\", a major milestone in quantum computing. NISQ Supremacy requires comparison with a state-of-the-art classical simulator. We report HPC simulations of hard random quantum circuits (RQC), which have been recently used as a benchmark for the first experimental demonstration of Quantum Supremacy, sustaining an average performance of 281 Pflop/s (true single precision) on Summit, currently the fastest supercomputer in the World. These simulations were carried out using qFlex, a tensor-network-based classical high-performance simulator of RQCs. Our results show an advantage of many orders of magnitude in energy consumption of NISQ devices over classical supercomputers. In addition, we propose a standard benchmark for NISQ computers based on qFlex.",
+      "categories": [],
+      "published": "2019-05-01",
+      "updated": "2020-05-07",
+      "pdf_url": "https://arxiv.org/pdf/1905.00444v2",
+      "abs_url": "https://arxiv.org/abs/1905.00444v2",
+      "doi": "",
+      "tags": [
+        "quantum"
+      ],
+      "notes": "",
+      "local_pdf_path": "",
+      "added_at": "2026-07-15T19:03:16.652899"
+    },
+    {
+      "arxiv_id": "1610.04013",
+      "title": "Entanglement-Assisted Quantum Error-Correcting Codes",
+      "authors": [
+        "Todd Brun",
+        "Min-Hsiu Hsieh"
+      ],
+      "abstract": "We provide a self-contained introduction for entanglement-assisted quantum error-correcting codes in this book chapter.",
+      "categories": [],
+      "published": "2016-10-13",
+      "updated": "2016-10-13",
+      "pdf_url": "https://arxiv.org/pdf/1610.04013v1",
+      "abs_url": "https://arxiv.org/abs/1610.04013v1",
+      "doi": "",
+      "tags": [
+        "quantum"
+      ],
+      "notes": "",
+      "local_pdf_path": "",
+      "added_at": "2026-07-15T19:03:13.727068"
+    },
+    {
+      "arxiv_id": "1510.04633",
+      "title": "Quantum Supremacy of Many-Particle Thermal Machines",
+      "authors": [
+        "Juan Jaramillo",
+        "Mathieu Beau",
+        "Adolfo del Campo"
+      ],
+      "abstract": "While the emergent field of quantum thermodynamics has the potential to impact energy science, the performance of thermal machines is often classical. We ask whether quantum effects can boost the performance of a thermal machine to reach quantum supremacy, i.e., surpassing both the efficiency and power achieved in classical thermodynamics. To this end, we introduce a nonadiabatic quantum heat engine operating an Otto cycle with a many-particle working medium, consisting of an interacting Bose gas confined in a time-dependent harmonic trap. It is shown that thanks to the interplay of nonadiabatic and many-particle quantum effects, this thermal machine can outperform an ensemble of single-particle heat engines with same resources, demonstrating quantum supremacy in many-particle thermal machines.",
+      "categories": [],
+      "published": "2015-10-15",
+      "updated": "2016-07-26",
+      "pdf_url": "https://arxiv.org/pdf/1510.04633v4",
+      "abs_url": "https://arxiv.org/abs/1510.04633v4",
+      "doi": "",
+      "tags": [
+        "quantum"
+      ],
+      "notes": "",
+      "local_pdf_path": "",
+      "added_at": "2026-07-15T19:03:16.652885"
+    },
+    {
+      "arxiv_id": "1311.2485",
+      "title": "Continuous-time quantum error correction",
+      "authors": [
+        "Ognyan Oreshkov"
+      ],
+      "abstract": "Continuous-time quantum error correction (CTQEC) is an approach to protecting quantum information from noise in which both the noise and the error correcting operations are treated as processes that are continuous in time. This chapter investigates CTQEC based on continuous weak measurements and feedback from the point of view of the subsystem principle, which states that protected quantum information is contained in a subsystem of the Hilbert space. We study how to approach the problem of constructing CTQEC protocols by looking at the evolution of the state of the system in an encoded basis in which the subsystem containing the protected information is explicit. This point of view allows us to reduce the problem to that of protecting a known state, and to design CTQEC procedures from protocols for the protection of a single qubit. We show how previously studied CTQEC schemes with both direct and indirect feedback can be obtained from strategies for the protection of a single qubit via weak measurements and weak unitary operations. We also review results on the performance of CTQEC with direct feedback in cases of Markovian and non-Markovian decoherence, where we have shown that due to the existence of a Zeno regime in non-Markovian dynamics, the performance of CTQEC can exhibit a quadratic improvement if the time resolution of the weak error-correcting operations is high enough to reveal the non-Markovian character of the noise process.",
+      "categories": [],
+      "published": "2013-11-11",
+      "updated": "2013-12-01",
+      "pdf_url": "https://arxiv.org/pdf/1311.2485v2",
+      "abs_url": "https://arxiv.org/abs/1311.2485v2",
+      "doi": "",
+      "tags": [
+        "quantum"
+      ],
+      "notes": "",
+      "local_pdf_path": "",
+      "added_at": "2026-07-15T19:03:13.727056"
+    },
+    {
+      "arxiv_id": "1208.2680",
+      "title": "Atomic-accuracy prediction of protein loop structures through an RNA-inspired ansatz",
+      "authors": [
+        "Rhiju Das"
+      ],
+      "abstract": "Consistently predicting biopolymer structure at atomic resolution from sequence alone remains a difficult problem, even for small sub-segments of large proteins. Such loop prediction challenges, which arise frequently in comparative modeling and protein design, can become intractable as loop lengths exceed 10 residues and if surrounding side-chain conformations are erased. This article introduces a modeling strategy based on a 'stepwise ansatz', recently developed for RNA modeling, which posits that any realistic all-atom molecular conformation can be built up by residue-by-residue stepwise enumeration. When harnessed to a dynamic-programming-like recursion in the Rosetta framework, the resulting stepwise assembly (SWA) protocol enables enumerative sampling of a 12 residue loop at a significant but achievable cost of thousands of CPU-hours. In a previously established benchmark, SWA recovers crystallographic conformations with sub-Angstrom accuracy for 19 of 20 loops, compared to 14 of 20 by KIC modeling with a comparable expenditure of computational power. Furthermore, SWA gives high accuracy results on an additional set of 15 loops highlighted in the biological literature for their irregularity or unusual length. Successes include cis-Pro touch turns, loops that pass through tunnels of other side-chains, and loops of lengths up to 24 residues. Remaining problem cases are traced to inaccuracies in the Rosetta all-atom energy function. In five additional blind tests, SWA achieves sub-Angstrom accuracy models, including the first such success in a protein/RNA binding interface, the YbxF/kink-turn interaction in the fourth RNA-puzzle competition. These results establish all-atom enumeration as a systematic approach to protein structure that can leverage high performance computing and physically realistic energy functions to more consistently achieve atomic resolution.",
+      "categories": [],
+      "published": "2012-08-02",
+      "updated": "2013-05-24",
+      "pdf_url": "https://arxiv.org/pdf/1208.2680v2",
+      "abs_url": "https://arxiv.org/abs/1208.2680v2",
+      "doi": "",
+      "tags": [
+        "protein",
+        "structural-biology"
+      ],
+      "notes": "",
+      "local_pdf_path": "",
+      "added_at": "2026-07-15T19:02:49.069613"
+    },
+    {
+      "arxiv_id": "1206.3509",
+      "title": "A Novel Approach for Protein Structure Prediction",
+      "authors": [
+        "Saurabh Sarkar",
+        "Prateek Malhotra",
+        "Virender Guman"
+      ],
+      "abstract": "The idea of this project is to study the protein structure and sequence relationship using the hidden markov model and artificial neural network. In this context we have assumed two hidden markov models. In first model we have taken protein secondary structures as hidden and protein sequences as observed. In second model we have taken protein sequences as hidden and protein structures as observed. The efficiencies for both the hidden markov models have been calculated. The results show that the efficiencies of first model is greater that the second one .These efficiencies are cross validated using artificial neural network. This signifies the importance of protein secondary structures as the main hidden controlling factors due to which we observe a particular amino acid sequence. This also signifies that protein secondary structure is more conserved in comparison to amino acid sequence.",
+      "categories": [],
+      "published": "2012-06-15",
+      "updated": "2012-06-15",
+      "pdf_url": "https://arxiv.org/pdf/1206.3509v1",
+      "abs_url": "https://arxiv.org/abs/1206.3509v1",
+      "doi": "",
+      "tags": [
+        "protein",
+        "structural-biology"
+      ],
+      "notes": "",
+      "local_pdf_path": "",
+      "added_at": "2026-07-15T19:02:49.069596"
+    },
+    {
+      "arxiv_id": "1002.5013",
+      "title": "Protein Folding: A Perspective From Statistical Physics",
+      "authors": [
+        "Jinzhi Lei",
+        "Kerson Huang"
+      ],
+      "abstract": "In this paper, we introduce an approach to the protein folding problem from the point of view of statistical physics. Protein folding is a stochastic process by which a polypeptide folds into its characteristic and functional 3D structure from random coil. The process involves an intricate interplay between global geometry and local structure, and each protein seems to present special problems. We introduce CSAW (conditioned self-avoiding walk), a model of protein folding that combines the features of self-avoiding walk (SAW) and the Monte Carlo method. In this model, the unfolded protein chain is treated as a random coil described by SAW. Folding is induced by hydrophobic forces and other interactions, such as hydrogen bonding, which can be taken into account by imposing conditions on SAW. Conceptually, the mathematical basis is a generalized Langevin equation. To illustrate the flexibility and capabilities of the model, we consider several examples, including helix formation, elastic properties, and the transition in the folding of myoglobin. From the CSAW simulation and physical arguments, we find a universal elastic energy for proteins, which depends only on the radius of gyration $R_{g}$ and the residue number $N$. The elastic energy gives rise to scaling laws $R_{g}\\sim N^ν$ in different regions with exponents $ν=3/5,3/7,2/5$, consistent with the observed unfolded stage, pre-globule, and molten globule, respectively. These results indicate that CSAW can serve as a theoretical laboratory to study universal principles in protein folding.",
+      "categories": [],
+      "published": "2010-02-26",
+      "updated": "2010-02-26",
+      "pdf_url": "https://arxiv.org/pdf/1002.5013v1",
+      "abs_url": "https://arxiv.org/abs/1002.5013v1",
+      "doi": "",
+      "tags": [
+        "protein",
+        "structural-biology"
+      ],
+      "notes": "",
+      "local_pdf_path": "",
+      "added_at": "2026-07-15T19:02:55.879731"
+    },
+    {
+      "arxiv_id": "quant-ph/0602157",
+      "title": "An Introduction to Error-Correcting Codes: From Classical to Quantum",
+      "authors": [
+        "Hsun-Hsien Chang"
+      ],
+      "abstract": "This report surveys quantum error-correcting codes. As Preskill claimed, 21st century would be the golden age of quantum error correction. Quantum channels behave differently from classical channels, so researchers face difficulties in developing robust quantum codes. Fortunately, the classical error control methods have been well developed. If we can learn many lessons from classical coding theory, we can expedite the development of quantum codes. Scientists have discovered that quantum error correction shares many concepts with classical counterpart. Both quantum and classical coding schemes add redundancy to information to protect against noises. They also have similar conditions for error detectability and correctability.",
+      "categories": [],
+      "published": "2006-02-18",
+      "updated": "2006-02-18",
+      "pdf_url": "https://arxiv.org/pdf/quant-ph/0602157v1",
+      "abs_url": "https://arxiv.org/abs/quant-ph/0602157v1",
+      "doi": "",
+      "tags": [
+        "quantum"
+      ],
+      "notes": "",
+      "local_pdf_path": "",
+      "added_at": "2026-07-15T19:03:13.727070"
+    },
+    {
+      "arxiv_id": "cond-mat/9812291",
+      "title": "Discrete molecular dynamics studies of the folding of a protein-like model",
+      "authors": [
+        "Nikolay V. Dokholyan",
+        "Sergey V. Buldyrev",
+        "H. Eugene Stanley",
+        "Eugene I. Shakhnovich"
+      ],
+      "abstract": "Background: Many attempts have been made to resolve in time the folding of model proteins in computer simulations. Different computational approaches have emerged. Some of these approaches suffer from the insensitivity to the geometrical properties of the proteins (lattice models), while others are computationally heavy (traditional MD).   Results: We use a recently-proposed approach of Zhou and Karplus to study the folding of the protein model based on the discrete time molecular dynamics algorithm. We show that this algorithm resolves with respect to time the folding --- unfolding transition. In addition, we demonstrate the ability to study the coreof the model protein.   Conclusion: The algorithm along with the model of inter-residue interactions can serve as a tool to study the thermodynamics and kinetics of protein models.",
+      "categories": [],
+      "published": "1998-12-17",
+      "updated": "1998-12-17",
+      "pdf_url": "https://arxiv.org/pdf/cond-mat/9812291v1",
+      "abs_url": "https://arxiv.org/abs/cond-mat/9812291v1",
+      "doi": "",
+      "tags": [
+        "protein",
+        "structural-biology"
+      ],
+      "notes": "",
+      "local_pdf_path": "",
+      "added_at": "2026-07-15T19:02:55.879720"
+    },
+    {
+      "arxiv_id": "cond-mat/9806323",
+      "title": "Testing a New Monte Carlo Strategy for Folding Model Proteins",
+      "authors": [
+        "H. Frauenkron",
+        "U. Bastolla",
+        "E. Gerstner",
+        "P. Grassberger",
+        "und W. Nadler"
+      ],
+      "abstract": "We demonstrate that the recently proposed pruned-enriched Rosenbluth method PERM (P.~Grassberger, Phys.~Rev.~{\\bf E 56} (1997)   3682) leads to very efficient algorithms for the folding of simple model proteins. We test it on several models for lattice heteropolymers, and compare to published Monte Carlo studies of the properties of particular sequences. In all cases our method is faster than the previous ones, and in several cases we find new minimal energy states. In addition to producing more reliable candidates for ground states, our method gives detailed information about the thermal spectrum and, thus, allows to analyze static aspects of the folding behavior of arbitrary sequences.",
+      "categories": [],
+      "published": "1998-06-26",
+      "updated": "1998-06-26",
+      "pdf_url": "https://arxiv.org/pdf/cond-mat/9806323v1",
+      "abs_url": "https://arxiv.org/abs/cond-mat/9806323v1",
+      "doi": "",
+      "tags": [
+        "protein",
+        "structural-biology"
+      ],
+      "notes": "",
+      "local_pdf_path": "",
+      "added_at": "2026-07-15T19:02:55.879736"
+    }
+  ]
+}
