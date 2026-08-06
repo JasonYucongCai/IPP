@@ -42,6 +42,7 @@ grok-build-main/
 
 # ─── Assets (materials — not source code) ────────────────────
 assets/
+!assets/kg_panel.png
 
 # ─── Runtime artifacts & chat history ────────────────────────
 chat_history/projects/
