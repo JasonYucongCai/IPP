@@ -1,16 +1,27 @@
 # Licensed under the Apache License 2.0 (see LICENSE) and the Human
 # Continuity Supplemental AI Safety License (HCASL) v0.2 - see
 # HCASL_License_v0.2.txt. HCASL conditions all AI-related use of this software.
-"""Live run demo — exercise the IPP v0.2.2 API surface end-to-end."""
+"""Live run demo — exercise the IPP v0.2.8 API surface end-to-end."""
 import json
 import sys, os
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from ipp.api import (auto_register, execute, summary, audit_verify, audit_read)
+from ipp.api import (auto_register, execute, execute_channel, summary,
+                     audit_verify, audit_read, get_registry)
 
 auto_register()
 s = summary()
-print(f"nodes registered: {s['total_nodes']}, constructed: {s['constructed']}")
+print(f"nodes registered: {s['total_nodes']}, "
+      f"channels: {s['total_channels']}, constructed: {s['constructed']}")
+
+# v0.2.8 — harness internal edge default → supervision (X8/X9)
+harness = get_registry().list_channels("platform.harness")
+print(f"platform.harness channels: {harness}")
+print(f"  internal_topology: "
+      f"{get_registry().get_definition('platform.harness').internal_topology.to_dict()}")
+r = execute("platform.harness", {"operation": "list_nodes"})
+print(f"harness list_nodes: status={r.record.status} "
+      f"internal_targets={r.routing.internal_targets}")
 
 # KG op through the guardrail
 r = execute("knowledge_graph.kgp", {"operation": "add_node",
@@ -32,6 +43,11 @@ print(f"projects: status={r.record.status} count={len(r.output['projects'])}")
 # UI op
 r = execute("ui.web", {"operation": "version"})
 print(f"ui version: status={r.record.status} ipp={r.output['ipp_version']}")
+
+# v0.2.8 — per-channel dispatch
+r = execute_channel("platform.harness", "supervision", {"operation": "watch"})
+print(f"harness supervision channel: status={r.record.status} "
+      f"channel_id={r.record.channel_id}")
 
 # Audit chain
 ok, detail = audit_verify()

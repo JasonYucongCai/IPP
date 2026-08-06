@@ -1,147 +1,397 @@
 {
-  "$schema": "https://ipp-spec.org/v0.2.3/schema.json",
-  "ipp_version": "0.2.3",
+  "$schema": "https://ipp-spec.org/v0.2.8/schema.json",
+  "ipp_version": "0.2.8",
   "license": "Apache-2.0 + HCASL v0.2 (see HCASL_License_v0.2.txt)",
   "node_id": "platform.harness",
-
-  "ipp_object": {
-    "input": {
-      "core_flow": {
-        "payload": {
-          "type": "object",
-          "description": "Supervisor directive: {operation, data}. operation ∈ {execute, construct, hot_swap, list_nodes, node_info, audit_read, audit_verify, reset}. data carries {node_id, payload, definition, limit}."
+  "channels": [
+    {
+      "channel_id": "default",
+      "ipp_object": {
+        "input": {
+          "core_flow": {
+            "payload": {
+              "type": "object",
+              "description": "Supervisor directive: {operation, data}. operation ∈ {execute, construct, hot_swap, list_nodes, node_info, audit_read, audit_verify, reset}. data carries {node_id, payload, definition, limit}."
+            },
+            "metadata": {
+              "content_type": "application/json",
+              "encoding": "utf-8"
+            },
+            "control_status": {
+              "type": "object",
+              "description": "Harness coordination state: workflow_position, active_node_id, generation."
+            }
+          },
+          "accommodation": {
+            "routing_addressing": {
+              "source": "supervisor | cli | ui.web | any-ipp-node",
+              "destination": "platform.harness",
+              "protocol": "ipp/0.2.8"
+            },
+            "policies_qos": {
+              "security_clearance": "internal",
+              "max_latency_ms": 5000
+            }
+          },
+          "template": {
+            "schema": {
+              "type": "object",
+              "required": [
+                "operation"
+              ],
+              "properties": {
+                "operation": {
+                  "type": "string"
+                },
+                "data": {
+                  "type": "object"
+                }
+              }
+            }
+          }
         },
-        "metadata": {
-          "content_type": "application/json",
-          "encoding": "utf-8"
+        "process": {
+          "type": "orchestration",
+          "description": "The IPP Harness/Supervisor: routes directives to registered IPP nodes, invokes the IPP Constructor Γ for cold start and recall (hot-swap) cycles, dispatches execution through each node's guardrail envelope, and exposes provenance/audit services. Re-invoking Γ with a modified declaration atomically replaces an improved Executor without tearing down the workflow topology (recursive self-improvement, §7.8.3).",
+          "implementation": "ipp.api"
         },
-        "control_status": {
-          "type": "object",
-          "description": "Harness coordination state: workflow_position, active_node_id, generation."
+        "output": {
+          "core_flow": {
+            "payload": {
+              "type": "object",
+              "description": "Directive result: {status, node_id, output, record} or registry summary / audit records."
+            },
+            "metadata": {
+              "content_type": "application/json",
+              "encoding": "utf-8"
+            },
+            "control_status": {
+              "type": "object",
+              "description": "Post-directive coordination state: active_node_id, generation."
+            }
+          },
+          "accommodation": {
+            "routing_addressing": {
+              "source": "platform.harness",
+              "destination": "supervisor | cli | ui.web | any-ipp-node",
+              "protocol": "ipp/0.2.8"
+            },
+            "policies_qos": {
+              "security_clearance": "internal",
+              "audit_level": "full"
+            }
+          },
+          "template": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "status": {
+                  "type": "string"
+                },
+                "node_id": {
+                  "type": "string"
+                }
+              }
+            }
+          }
         }
       },
-      "accommodation": {
-        "routing_addressing": {
-          "source": "supervisor | cli | ui.web | any-ipp-node",
-          "destination": "platform.harness",
-          "protocol": "ipp/0.2.3"
+      "ipp_executor": {
+        "integrity": {
+          "checksum_algorithm": "sha256",
+          "signature_required": false,
+          "verification_endpoint": null,
+          "payload_validation_schema": {
+            "type": "object",
+            "required": [
+              "operation"
+            ],
+            "properties": {
+              "operation": {
+                "type": "string"
+              }
+            }
+          }
         },
-        "policies_qos": {
+        "policy": {
+          "max_cost_per_call_usd": 0.0,
+          "max_latency_ms": 5000,
+          "rate_limit_rps": 0,
           "security_clearance": "internal",
-          "max_latency_ms": 5000
-        }
-      },
-      "template": {
-        "schema": {
-          "type": "object",
-          "required": ["operation"],
-          "properties": {
-            "operation": { "type": "string" },
-            "data": { "type": "object" }
+          "retry_policy": {
+            "max_retries": 1,
+            "backoff_strategy": "exponential"
+          }
+        },
+        "provenance": {
+          "audit_level": "full",
+          "log_endpoint": ".ipp_audit/platform.harness.jsonl",
+          "chain_of_custody": true
+        },
+        "error_handling": {
+          "fallback_nodes": [],
+          "circuit_breaker": {
+            "failure_threshold": 5,
+            "recovery_timeout_ms": 30000
+          },
+          "escalation_policy": {
+            "max_escalation_depth": 1,
+            "escalation_delay_ms": 0
+          }
+        },
+        "edge_capabilities": {
+          "upstream_compatible": [
+            {
+              "node_class": "any",
+              "output_logical_type": "any",
+              "edge_count_range": {
+                "min": 0,
+                "max": 16
+              },
+              "compatibility": "any"
+            }
+          ],
+          "downstream_compatible": [
+            {
+              "node_class": "agents",
+              "output_logical_type": "any",
+              "edge_count_range": {
+                "min": 0,
+                "max": 4
+              },
+              "compatibility": "exact"
+            },
+            {
+              "node_class": "llms",
+              "output_logical_type": "any",
+              "edge_count_range": {
+                "min": 0,
+                "max": 4
+              },
+              "compatibility": "exact"
+            },
+            {
+              "node_class": "tools",
+              "output_logical_type": "any",
+              "edge_count_range": {
+                "min": 0,
+                "max": 4
+              },
+              "compatibility": "exact"
+            },
+            {
+              "node_class": "mcp",
+              "output_logical_type": "any",
+              "edge_count_range": {
+                "min": 0,
+                "max": 4
+              },
+              "compatibility": "exact"
+            },
+            {
+              "node_class": "knowledge_graph",
+              "output_logical_type": "any",
+              "edge_count_range": {
+                "min": 0,
+                "max": 4
+              },
+              "compatibility": "exact"
+            },
+            {
+              "node_class": "chat_history",
+              "output_logical_type": "any",
+              "edge_count_range": {
+                "min": 0,
+                "max": 4
+              },
+              "compatibility": "exact"
+            },
+            {
+              "node_class": "ui",
+              "output_logical_type": "any",
+              "edge_count_range": {
+                "min": 0,
+                "max": 4
+              },
+              "compatibility": "exact"
+            },
+            {
+              "node_class": "reference",
+              "output_logical_type": "any",
+              "edge_count_range": {
+                "min": 0,
+                "max": 4
+              },
+              "compatibility": "exact"
+            }
+          ],
+          "routing_modes": [
+            "unicast",
+            "multicast",
+            "broadcast",
+            "anycast"
+          ],
+          "constraint_envelope": {
+            "max_parallel_edges": 8,
+            "acknowledgment": "optional",
+            "backpressure_modes": [
+              "buffer"
+            ],
+            "resolution_policy": "constructor_resolved"
           }
         }
       }
     },
-
-    "process": {
-      "type": "orchestration",
-      "description": "The IPP Harness/Supervisor: routes directives to registered IPP nodes, invokes the IPP Constructor Γ for cold start and recall (hot-swap) cycles, dispatches execution through each node's guardrail envelope, and exposes provenance/audit services. Re-invoking Γ with a modified declaration atomically replaces an improved Executor without tearing down the workflow topology (recursive self-improvement, §7.8.3).",
-      "implementation": "ipp.api"
-    },
-
-    "output": {
-      "core_flow": {
-        "payload": {
-          "type": "object",
-          "description": "Directive result: {status, node_id, output, record} or registry summary / audit records."
+    {
+      "channel_id": "supervision",
+      "ipp_object": {
+        "input": {
+          "core_flow": {
+            "payload": {
+              "type": "object",
+              "description": "Supervision observation: a copy of a harness directive output delivered via the internal edge default → supervision (Λ3 source: internal)."
+            },
+            "metadata": {
+              "content_type": "application/json",
+              "encoding": "utf-8"
+            },
+            "control_status": {
+              "type": "object",
+              "description": "Supervision coordination state: origin_channel, payload summary, ring buffer size."
+            }
+          },
+          "accommodation": {
+            "routing_addressing": {
+              "source": "platform.harness.default (internal edge)",
+              "destination": "platform.harness.supervision",
+              "internal_to": "supervision",
+              "protocol": "ipp/0.2.8 internal"
+            },
+            "policies_qos": {
+              "security_clearance": "internal",
+              "max_latency_ms": 5000
+            }
+          },
+          "template": {
+            "schema": {
+              "type": "object"
+            }
+          }
         },
-        "metadata": {
-          "content_type": "application/json",
-          "encoding": "utf-8"
+        "process": {
+          "type": "supervision",
+          "description": "Intra-node monitoring channel: records a bounded supervision summary (timestamp, origin channel, payload keys) into its own state σ_Ω. Fed exclusively by the internal edge default → supervision (non_blocking, Axiom X8); cross-channel state isolation (Axiom O5, Theorem 1d).",
+          "implementation": "ipp.api (_supervision_handler)"
         },
-        "control_status": {
-          "type": "object",
-          "description": "Post-directive coordination state: active_node_id, generation."
+        "output": {
+          "core_flow": {
+            "payload": {
+              "type": "object",
+              "description": "Supervision confirmation: {supervised, ring_size, summary}."
+            },
+            "metadata": {
+              "content_type": "application/json",
+              "encoding": "utf-8"
+            },
+            "control_status": {
+              "type": "object",
+              "description": "ring_size, latest summary."
+            }
+          },
+          "accommodation": {
+            "routing_addressing": {
+              "source": "platform.harness.supervision",
+              "destination": "none (terminal channel)"
+            },
+            "policies_qos": {
+              "audit_level": "full"
+            }
+          },
+          "template": {
+            "schema": {
+              "type": "object"
+            }
+          }
         }
       },
-      "accommodation": {
-        "routing_addressing": {
-          "source": "platform.harness",
-          "destination": "supervisor | cli | ui.web | any-ipp-node",
-          "protocol": "ipp/0.2.3"
+      "ipp_executor": {
+        "integrity": {
+          "checksum_algorithm": "sha256",
+          "signature_required": false,
+          "verification_endpoint": null,
+          "payload_validation_schema": {
+            "type": "object"
+          }
         },
-        "policies_qos": {
+        "policy": {
+          "max_cost_per_call_usd": 0.0,
+          "max_latency_ms": 5000,
+          "rate_limit_rps": 0,
           "security_clearance": "internal",
-          "audit_level": "full"
-        }
-      },
-      "template": {
-        "schema": {
-          "type": "object",
-          "properties": {
-            "status": { "type": "string" },
-            "node_id": { "type": "string" }
+          "retry_policy": {
+            "max_retries": 1,
+            "backoff_strategy": "exponential"
+          }
+        },
+        "provenance": {
+          "audit_level": "full",
+          "log_endpoint": ".ipp_audit/platform.harness.supervision.jsonl",
+          "chain_of_custody": true
+        },
+        "error_handling": {
+          "fallback_nodes": [
+            "platform.harness"
+          ],
+          "circuit_breaker": {
+            "failure_threshold": 5,
+            "recovery_timeout_ms": 30000
+          },
+          "escalation_policy": {
+            "max_escalation_depth": 1,
+            "escalation_delay_ms": 0
+          }
+        },
+        "edge_capabilities": {
+          "upstream_compatible": [
+            {
+              "node_class": "platform",
+              "output_logical_type": "any",
+              "edge_count_range": {
+                "min": 0,
+                "max": 1
+              },
+              "compatibility": "any"
+            }
+          ],
+          "downstream_compatible": [],
+          "routing_modes": [
+            "unicast"
+          ],
+          "constraint_envelope": {
+            "max_parallel_edges": 1,
+            "acknowledgment": "optional",
+            "backpressure_modes": [
+              "buffer"
+            ],
+            "resolution_policy": "constructor_resolved"
           }
         }
       }
     }
-  },
-
-  "ipp_executor": {
-    "integrity": {
-      "checksum_algorithm": "sha256",
-      "signature_required": false,
-      "verification_endpoint": null,
-      "payload_validation_schema": {
-        "type": "object",
-        "required": ["operation"],
-        "properties": {
-          "operation": { "type": "string" }
-        }
+  ],
+  "internal_topology": {
+    "edges": [
+      {
+        "from": {
+          "channel_id": "default",
+          "port": "output"
+        },
+        "to": {
+          "channel_id": "supervision",
+          "port": "input"
+        },
+        "mode": "non_blocking"
       }
-    },
-    "policy": {
-      "max_cost_per_call_usd": 0.0,
-      "max_latency_ms": 5000,
-      "rate_limit_rps": 0,
-      "security_clearance": "internal",
-      "retry_policy": {
-        "max_retries": 1,
-        "backoff_strategy": "exponential"
-      }
-    },
-    "provenance": {
-      "audit_level": "full",
-      "log_endpoint": ".ipp_audit/platform.harness.jsonl",
-      "chain_of_custody": true
-    },
-    "error_handling": {
-      "fallback_nodes": [],
-      "circuit_breaker": {
-        "failure_threshold": 5,
-        "recovery_timeout_ms": 30000
-      },
-      "escalation_policy": {
-        "max_escalation_depth": 1,
-        "escalation_delay_ms": 0
-      }
-    },
-    "edge_topology": {
-      "upstream": [],
-      "downstream": [
-        "agents.acp", "llms.api", "tools.mcp", "mcp.client",
-        "knowledge_graph.kgp", "chat_history.persistence",
-        "ui.web", "reference.rp"
-      ],
-      "routing_rules": {
-        "dispatch": "broadcast",
-        "description": "R: Output × Context → P(D). The harness broadcasts supervisor directives to the hub nodes."
-      },
-      "edge_constraints": {
-        "max_parallel_edges": 1,
-        "require_acknowledgment": false,
-        "backpressure_policy": "drop"
-      }
-    }
+    ]
   }
 }

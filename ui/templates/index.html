@@ -49,9 +49,34 @@
 .tool-block .tool-summary{color:var(--text-dim);font-size:10px;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tool-block .tool-chevron{color:var(--text-dim);font-size:9px;transition:transform .15s}
 .tool-block.open .tool-chevron{transform:rotate(90deg)}
-.tool-body{display:none;padding:8px 10px;border-top:1px solid var(--border);background:var(--bg);max-height:200px;overflow-y:auto;white-space:pre-wrap;word-break:break-all;color:var(--text-dim);font-size:10px;line-height:1.4}
+.tool-body{display:none;padding:8px 10px;border-top:1px solid var(--border);background:var(--bg);max-height:min(70vh,800px);overflow-y:auto;white-space:pre-wrap;word-break:break-all;color:var(--text-dim);font-size:10px;line-height:1.4}
 .tool-block.open .tool-body{display:block}
 .tool-error{color:var(--red)}
+/* ── Agent process (ChatGPT-style collapsible working area) ── */
+.process-block{border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;margin-bottom:8px}
+.process-block .process-header{padding:6px 10px;cursor:pointer;display:flex;align-items:center;gap:7px;background:var(--bg-alt);font-family:var(--mono)}
+.process-block .process-header:hover{background:var(--bg-hover)}
+.proc-chevron{color:var(--text-dim);font-size:9px;transition:transform .15s;flex-shrink:0;margin-right:5px}
+.process-block.open .proc-chevron{transform:rotate(90deg)}
+.proc-title{color:var(--cyan);font-weight:600;font-size:11px;white-space:nowrap;margin-right:10px}
+.proc-summary{color:var(--text-dim);font-size:10px;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:right}
+.proc-live{margin-left:auto;display:flex;align-items:center;gap:6px;color:var(--yellow);font-size:10px;white-space:nowrap}
+.process-body{display:none;padding:8px 10px;border-top:1px solid var(--border);background:var(--bg);flex-direction:column;gap:6px}
+.process-block.open .process-body{display:flex}
+.proc-status{color:var(--text-dim);font-size:10px;line-height:1.4;font-family:var(--mono);display:flex;align-items:center;gap:6px}
+.think-block{border:1px solid var(--border);border-radius:var(--radius);overflow:hidden}
+.think-block .think-header{padding:4px 8px;cursor:pointer;display:flex;align-items:center;gap:7px;background:var(--bg-alt);font-family:var(--mono);font-size:10px}
+.think-block .think-header:hover{background:var(--bg-hover)}
+.think-chevron{font-size:8px;color:var(--text-dim);transition:transform .15s;flex-shrink:0}
+.think-block.open .think-chevron{transform:rotate(90deg)}
+.think-label{color:var(--yellow);font-weight:600}
+.think-body{display:none;padding:6px 8px;border-top:1px solid var(--border);background:var(--bg);font-size:11px;color:var(--text-dim);white-space:pre-wrap;word-break:break-word;max-height:300px;overflow-y:auto;line-height:1.5}
+.think-block.open .think-body{display:block}
+.mid-msg{font-size:12px;line-height:1.55;white-space:pre-wrap;word-break:break-word;padding:1px 2px}
+.mid-tag{font-size:9px;color:var(--text-dim);text-transform:uppercase;letter-spacing:.4px;font-family:var(--mono);margin-bottom:2px}
+.mid-body{white-space:pre-wrap;word-break:break-word}
+.final-answer{white-space:pre-wrap;word-break:break-word}
+.final-answer.error{color:var(--red)}
 #input-area{padding:8px 20px;background:var(--bg-alt);border-top:1px solid var(--border);flex-shrink:0;display:flex;gap:10px;align-items:flex-end}
 #input-area textarea{flex:1;background:var(--bg);border:1px solid var(--border);border-radius:var(--radius);color:var(--text);padding:9px 12px;font-size:13px;font-family:var(--mono);resize:none;min-height:38px;max-height:180px;outline:none;line-height:1.5}
 #input-area textarea:focus{border-color:var(--cyan)}
@@ -206,7 +231,7 @@ sBtn.classList.add('loading');sBtn.disabled=!0;
 S.isStreaming=!0;
 updStatus('Working...','warn');
 var td=addTyping();
-var bubbleEl=null,fullText='',tcs=[];
+var st=null;
 fetch('/api/chat/stream',{
 method:'POST',
 headers:{'Content-Type':'application/json'},
@@ -224,16 +249,36 @@ for(var i=0;i<lines.length;i++){
 var line=lines[i];
 if(!line.startsWith('data: '))continue;
 try{var d=JSON.parse(line.slice(6))}catch(e){continue}
+handleEvent(d);
+}
+pump();
+}).catch(function(){finalize();});
+}
+pump();
+function handleEvent(d){
 if(d.type==='text'){
-if(!bubbleEl){if(td){td.remove();td=null;}bubbleEl=createStreamBubble();}
-fullText+=d.content||'';
-updateStreamBubble(bubbleEl,fullText);
-conv.scrollTop=conv.scrollHeight;
+if(!st){if(td){td.remove();td=null;}st=createStreamBubble();}
+ensureProcess(st);
+closeThinking(st);
+if(!st.msgEl)st.msgEl=addMidMsg(st);
+st.textBuf+=d.content||'';
+st.msgEl.querySelector('.mid-body').innerHTML=renderMd(st.textBuf);
+}else if(d.type==='thinking'){
+if(!st){if(td){td.remove();td=null;}st=createStreamBubble();}
+ensureProcess(st);
+if(!st.thinkEl)st.thinkEl=addThinkingBlock(st);
+st.thinkBuf+=d.content||'';
+st.thinkEl.querySelector('.think-body').textContent=st.thinkBuf;
 }else if(d.type==='tool_call'){
-tcs.push({tool:d.tool||'',args:d.args||{},result:''});
+if(!st){if(td){td.remove();td=null;}st=createStreamBubble();}
+ensureProcess(st);
+commitText(st);
+st.tcs.push(addToolBlock(st,d.tool||'',d.args||{}));
 }else if(d.type==='tool_result'){
-var last=tcs[tcs.length-1];
-if(last&&last.tool===d.tool)last.result=d.content||'';
+if(st&&st.tcs.length){
+var resEl=st.tcs[st.tcs.length-1].querySelector('.tool-result');
+if(resEl)resEl.textContent=d.content||'';
+}
 }else if(d.type==='done'){
 S.totalTokens=d.tokens||S.totalTokens;
 tToks.textContent=S.totalTokens.toLocaleString();
@@ -241,22 +286,34 @@ tToks.textContent=S.totalTokens.toLocaleString();
 S.totalTokens=d.tokens;
 tToks.textContent=S.totalTokens.toLocaleString();
 }else if(d.type==='error'){
-if(!bubbleEl){if(td){td.remove();td=null;}bubbleEl=createStreamBubble();}
-updateStreamBubble(bubbleEl,'ERROR: '+d.error);
+if(!st){if(td){td.remove();td=null;}st=createStreamBubble();}
+if(st.textBuf){st.final.innerHTML=renderMd(st.textBuf);st.textBuf='';if(st.msgEl){st.msgEl.remove();st.msgEl=null;st.counts.msgs--;}}
+st.final.className='final-answer error';
+st.final.innerHTML+='<br>ERROR: '+esc(d.error||'');
 updStatus('Error','red');
+}else if(d.type==='compaction'||d.type==='reminder'||d.type==='approval'||d.type==='memory'){
+if(!st){if(td){td.remove();td=null;}st=createStreamBubble();}
+ensureProcess(st);
+var sm=(d.content||d.error||'').trim()||d.type;
+addStatus(st,(d.type==='approval'?'⚠ ':'·')+' '+sm);
 }
+if(st)conv.scrollTop=conv.scrollHeight;
 }
-pump();
-}).catch(function(){finalize();});
-}
-pump();
 function finalize(){
 if(td){td.remove();td=null;}
-if(bubbleEl&&tcs.length){renderToolCallsInBubble(bubbleEl,tcs);}
+if(st){
+if(st.textBuf){
+st.final.innerHTML=renderMd(st.textBuf);st.textBuf='';
+if(st.msgEl){st.msgEl.remove();st.msgEl=null;st.counts.msgs--;}
+}
+closeSubBlocks(st);
+finishProcess(st);
+if(!st.final.innerHTML&&!st.proc){st.msg.remove();st=null;}
+}
 sBtn.classList.remove('loading');sBtn.disabled=!1;
 S.isStreaming=!1;
-if(!bubbleEl){addMsg('assistant','(no response)');updStatus('Ready','green');}
-else{updStatus('Ready','green');}
+if(!st){addMsg('assistant','(no response)');updStatus('Ready','green');}
+else{updStatus('Ready','green');conv.scrollTop=conv.scrollHeight;}
 }
 }).catch(function(e){
 if(td)td.remove();
@@ -266,9 +323,25 @@ addMsg('assistant','ERROR: '+(e.message||'Request failed'));
 updStatus('Error','red');
 });
 }
-function createStreamBubble(){var d=document.createElement("div");d.className="msg assistant";d.innerHTML='<div class="avatar" style="background:var(--magenta-bg);color:var(--magenta)">C</div><div class="bubble stream-bubble"></div>';conv.appendChild(d);return d.querySelector(".stream-bubble")}
-function updateStreamBubble(el,text){el.innerHTML=renderMd(text)}
-function renderToolCallsInBubble(el,tcs){var html="";for(var i=0;i<tcs.length;i++){var tc=tcs[i],ic=getTcIconClass(tc.tool),ap=typeof tc.args==="string"?tc.args.substring(0,80):JSON.stringify(tc.args||{}).substring(0,80),rp=(tc.result||"").substring(0,200);html+='<div class="tool-block"><div class="tool-header" onclick="this.parentElement.classList.toggle(\'open\')"><span class="tool-icon '+ic+'">'+getTcIcon(tc.tool)+'</span><span class="tool-name">'+esc(tc.tool)+'</span><span class="tool-summary">'+esc(ap)+'</span><span class="tool-chevron">▶</span></div><div class="tool-body"><strong>Args:</strong> '+esc(typeof tc.args==="string"?tc.args:JSON.stringify(tc.args,null,2))+'<br><br><strong>Result:</strong> '+esc(rp)+'</div></div>'}el.innerHTML+=html}
+/* ── ChatGPT-style agent process rendering ────────────────────────────
+   Structure of an assistant turn:
+     ▸ Agent process            ← whole process foldable (header click)
+       └ ▸ Thinking …           ← foldable thinking (reasoning_content)
+       └ agent message …        ← intermediate text (in-process)
+       └ ▸ tool call …          ← foldable tool block (full args/result)
+       └ ▸ Thinking …           ← next foldable thinking block
+     final answer               ← rendered normally, always visible     */
+function createStreamBubble(){var d=document.createElement("div");d.className="msg assistant";d.innerHTML='<div class="avatar" style="background:var(--magenta-bg);color:var(--magenta)">C</div><div class="bubble stream-bubble"><div class="final-answer"></div></div>';conv.appendChild(d);return {msg:d,bubble:d.querySelector(".stream-bubble"),final:d.querySelector(".final-answer"),proc:null,textBuf:'',msgEl:null,thinkEl:null,thinkBuf:'',tcs:[],counts:{think:0,tools:0,msgs:0,status:0}}}
+function ensureProcess(st){if(st.proc)return st.proc;var root=document.createElement("div");root.className="process-block open";root.innerHTML='<div class="process-header" onclick="this.parentElement.classList.toggle(\'open\')"><span class="proc-chevron">▶</span><span class="proc-title">Agent process</span><span class="proc-summary"></span><span class="proc-live"><span class="spinner"></span>working…</span></div><div class="process-body"></div>';st.bubble.insertBefore(root,st.final);st.proc={root:root,body:root.querySelector(".process-body"),summary:root.querySelector(".proc-summary"),live:root.querySelector(".proc-live")};return st.proc}
+function addStatus(st,text){var p=ensureProcess(st);var el=document.createElement("div");el.className="proc-status";el.textContent=text;p.body.appendChild(el);st.counts.status++;return el}
+function addThinkingBlock(st){var p=ensureProcess(st);var el=document.createElement("div");el.className="think-block open";el.innerHTML='<div class="think-header" onclick="this.parentElement.classList.toggle(\'open\')"><span class="think-chevron">▶</span><span class="think-label">Thinking</span></div><div class="think-body"></div>';p.body.appendChild(el);st.counts.think++;return el}
+function closeThinking(st){if(st.thinkEl){st.thinkEl.classList.remove("open");st.thinkEl=null;}st.thinkBuf=''}
+function addMidMsg(st){var p=ensureProcess(st);var el=document.createElement("div");el.className="mid-msg";el.innerHTML='<div class="mid-tag">agent</div><div class="mid-body"></div>';p.body.appendChild(el);st.counts.msgs++;return el}
+function addToolBlock(st,tool,args){var p=ensureProcess(st);var ic=getTcIconClass(tool),ap=typeof args==="string"?args.substring(0,80):JSON.stringify(args||{}).substring(0,80);var el=document.createElement("div");el.className="tool-block";el.innerHTML='<div class="tool-header" onclick="this.parentElement.classList.toggle(\'open\')"><span class="tool-icon '+ic+'">'+getTcIcon(tool)+'</span><span class="tool-name">'+esc(tool)+'</span><span class="tool-summary">'+esc(ap)+'</span><span class="tool-chevron">▶</span></div><div class="tool-body"><strong>Args:</strong> '+esc(typeof args==="string"?args:JSON.stringify(args,null,2))+'<br><br><strong>Result:</strong> <span class="tool-result"></span></div>';p.body.appendChild(el);st.counts.tools++;return el}
+function commitText(st){st.textBuf='';st.msgEl=null;closeThinking(st)}
+function closeSubBlocks(st){if(st.thinkEl)st.thinkEl.classList.remove("open");for(var i=0;i<st.tcs.length;i++)st.tcs[i].classList.remove("open")}
+function finishProcess(st){if(!st.proc)return;if(st.proc.body.childElementCount===0){st.proc.root.remove();st.proc=null;return}var parts=[];if(st.counts.think)parts.push(st.counts.think+" thinking");if(st.counts.tools)parts.push(st.counts.tools+" tools");if(st.counts.msgs)parts.push(st.counts.msgs+" messages");if(st.counts.status)parts.push(st.counts.status+" events");st.proc.summary.textContent=parts.length?"— "+parts.join(" · "):"";st.proc.live.style.display="none"}
+function renderToolCallsInBubble(el,tcs){var html="";for(var i=0;i<tcs.length;i++){var tc=tcs[i],ic=getTcIconClass(tc.tool),ap=typeof tc.args==="string"?tc.args.substring(0,80):JSON.stringify(tc.args||{}).substring(0,80);html+='<div class="tool-block"><div class="tool-header" onclick="this.parentElement.classList.toggle(\'open\')"><span class="tool-icon '+ic+'">'+getTcIcon(tc.tool)+'</span><span class="tool-name">'+esc(tc.tool)+'</span><span class="tool-summary">'+esc(ap)+'</span><span class="tool-chevron">▶</span></div><div class="tool-body"><strong>Args:</strong> '+esc(typeof tc.args==="string"?tc.args:JSON.stringify(tc.args,null,2))+'<br><br><strong>Result:</strong> '+esc(tc.result||"")+'</div></div>'}el.innerHTML+=html}
 
 inp.addEventListener("input",function(){inp.style.height="auto";inp.style.height=Math.min(inp.scrollHeight,180)+"px"});
 inp.addEventListener("keydown",function(e){if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();sendChat()}});

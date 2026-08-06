@@ -2,23 +2,37 @@
 # Continuity Supplemental AI Safety License (HCASL) v0.2 - see
 # HCASL_License_v0.2.txt. HCASL conditions all AI-related use of this software.
 """
-tests/test_ipp_platform.py — IPP v0.2.3 Platform Verification Suite
+tests/test_ipp_platform.py — IPP v0.2.8 Platform Verification Suite
 
-Verifies the complete IPP v0.2.3 realization of the Codex Local platform:
+Verifies the complete IPP v0.2.8 realization of the Codex Local platform:
 
-  1. Formal validation — every IPP Json File conforms to the v0.2.3 schema
-     (§7.2, §7.9) — incl. the novel edge_topology (τ) block
+  1. Formal validation — every IPP Json File conforms to the v0.2.8 schema
+     (§2, §9) — the ``channels`` array, per-channel edge_capabilities
+     (K_τ), Invariant I9 (no concrete external topology in F), and the
+     internal-topology rules R1–R4 (I15/I16 — port-level DAG)
   2. Auto-registration — all nodes discovered by the decentralized registry
-  3. Construction     — the IPP Constructor Γ produces (Ω, Ξ) for every node
-  4. Object-Executor independence (Theorem 1) — Ω ⊥ Ξ
-  5. Execution        — real operations through each Executor's guardrail
-     envelope: ι_pre → π → [Ω] → ι_post → ρ → τ (§7.5.5)
-  6. Guardrail enforcement — integrity, policy (rate limit, schema,
+  3. Construction     — the IPP Constructor Γ produces ({Ω_k, Ξ_k}, E_int)
+     for every node — Step 5 topology resolution against the graph
+     context 𝒢 (I10) and built-in τ*_k in each Ξ_k (Axiom X5/X6)
+  3g. Multi-channel pipeline — a purpose-built two-channel node with
+     blocking internal edges (spec §2.5 pipeline loop, I15/I17)
+  3h. Internal flow control — Axiom X8: blocking (with θ timeout →
+     internal_timeout), non_blocking, callback; X9 provenance records
+  4. Execution        — real operations through each Executor's guardrail
+     envelope: ι_pre → π → [Ω] → ι_post → ρ → τ*_dispatch (§5.5)
+  5. Guardrail enforcement — integrity, policy (rate limit, schema,
      clearance), provenance (audit chain), error domain (circuit breaker,
-     retry), topology (τ)
-  7. Self-improvement — hot_swap re-invokes Γ (I4/I5, §7.8.3 recall)
-  8. Audit completeness (I6 / X3) — hash-chain verification
-  9. Migration — μ : F_2.2 → F_2.3 (§7.11.2, Definition 11)
+     retry), topology (τ*)
+  6. Self-improvement — hot_swap re-invokes Γ (I4/I5, §8.3 recall)
+  6b. Channel ops      — add_channel / remove_channel / recall_internal
+     (§6.3, §8.3)
+  7. Audit completeness (I6 / X3 / X9) — hash-chain verification incl.
+     internal-edge traversal records
+  8. Migration — μ : F_2.2 → F_2.8, μ : F_2.3 → F_2.8 and
+     μ : F_2.6 → F_2.8 (§9, §2.1 Migration)
+  9. Graph context 𝒢 + topology resolution (I10) + re-wiring (I11)
+  9b. Harness supervision channel — the platform's declared internal
+     edge default → supervision (non_blocking, X8/X9)
 
 Run:  python tests/test_ipp_platform.py
 """
@@ -43,8 +57,10 @@ for _stream in (sys.stdout, sys.stderr):
 import ipp
 from ipp import api as ipp_api
 from ipp.schema import (discover_ipp_files, validate_definition,
-                        load_definition_file, migrate_v022)
-from ipp.datatypes import ExecutionContext
+                        validate_internal_topology, load_definition_file,
+                        migrate_v022, migrate_v023, migrate_v026)
+from ipp.datatypes import (ExecutionContext, IPPDefinition, InternalTopology,
+                           RealizedTopology, compute_checksum)
 
 PASS, FAIL = 0, 0
 
@@ -59,6 +75,8 @@ EXPECTED_NODES = {
     "ui.web", "reference.rp",
 }
 
+IPP_028_SCHEMA = "https://ipp-spec.org/v0.2.8/schema.json"
+
 
 def check(name: str, cond: bool, detail: str = ""):
     global PASS, FAIL
@@ -70,12 +88,67 @@ def check(name: str, cond: bool, detail: str = ""):
         print(f"  [FAIL] {name}  {detail}")
 
 
+def channel_dict(node_id: str, channel_id: str = "default",
+                 process: str = "test process",
+                 log_endpoint: str = "") -> dict:
+    """A minimal well-formed channel declaration for purpose-built tests."""
+    return {
+        "channel_id": channel_id,
+        "ipp_object": {
+            "input": {"core_flow": {"payload": {"type": "object"},
+                                    "metadata": {}, "control_status": {}},
+                      "accommodation": {"routing_addressing": {},
+                                        "policies_qos": {}},
+                      "template": {"schema": {"type": "object"}}},
+            "process": {"type": "test", "description": process},
+            "output": {"core_flow": {"payload": {"type": "object"},
+                                     "metadata": {}, "control_status": {}},
+                       "accommodation": {"routing_addressing": {},
+                                         "policies_qos": {}},
+                       "template": {"schema": {}}},
+        },
+        "ipp_executor": {
+            "integrity": {"checksum_algorithm": "sha256",
+                          "signature_required": False,
+                          "verification_endpoint": None,
+                          "payload_validation_schema": {"type": "object"}},
+            "policy": {"max_cost_per_call_usd": 0.0, "max_latency_ms": 30000,
+                       "rate_limit_rps": 0, "security_clearance": "internal",
+                       "retry_policy": {"max_retries": 0,
+                                        "backoff_strategy": "constant"}},
+            "provenance": {"audit_level": "full",
+                           "log_endpoint": log_endpoint,
+                           "chain_of_custody": True},
+            "error_handling": {"fallback_nodes": [],
+                               "circuit_breaker": {"failure_threshold": 5,
+                                                   "recovery_timeout_ms": 30000},
+                               "escalation_policy": {"max_escalation_depth": 1,
+                                                     "escalation_delay_ms": 0}},
+            "edge_capabilities": {
+                "upstream_compatible": [
+                    {"node_class": "any", "output_logical_type": "any",
+                     "edge_count_range": {"min": 0, "max": 8},
+                     "compatibility": "any"}],
+                "downstream_compatible": [
+                    {"node_class": "any", "input_logical_type": "any",
+                     "edge_count_range": {"min": 0, "max": 8},
+                     "compatibility": "any"}],
+                "routing_modes": ["unicast", "multicast", "broadcast"],
+                "constraint_envelope": {
+                    "max_parallel_edges": 8, "acknowledgment": "optional",
+                    "backpressure_modes": ["buffer", "block"],
+                    "resolution_policy": "constructor_resolved"},
+            },
+        },
+    }
+
+
 # ══════════════════════════════════════════════════════════════════════════════
-# 1. Formal validation of every IPP Json File (§7.2 / §7.9)
+# 1. Formal validation of every IPP Json File (§2 / §9)
 # ══════════════════════════════════════════════════════════════════════════════
 
 def test_json_validation():
-    print("\n[1] IPP Json File formal validation (spec §7.2, §7.9)")
+    print("\n[1] IPP Json File formal validation (spec §2, §9)")
     files = discover_ipp_files(ROOT)
     check(f"{len(files)} ipp.json files discovered", len(files) >= 19)
     node_ids = set()
@@ -83,14 +156,236 @@ def test_json_validation():
         data = json.loads(f.read_text(encoding="utf-8"))
         errors = validate_definition(data)
         check(f"{f.relative_to(ROOT)} valid", not errors, "; ".join(errors))
-        check(f"  {data['node_id']} is v0.2.3",
-              data.get("ipp_version") == "0.2.3"
-              and "ipp_executor" in data
-              and "edge_topology" in data.get("ipp_executor", {}))
+        check(f"  {data['node_id']} is v0.2.8",
+              data.get("ipp_version") == "0.2.8"
+              and data.get("$schema") == IPP_028_SCHEMA
+              and isinstance(data.get("channels"), list)
+              and len(data["channels"]) >= 1)
+        check(f"  {data['node_id']}: channels well-formed (§1.2)",
+              all("channel_id" in c and "ipp_object" in c
+                  and "ipp_executor" in c
+                  for c in data.get("channels", [])))
+        ch_ids = [c["channel_id"] for c in data.get("channels", [])]
+        check(f"  {data['node_id']}: channel_ids unique",
+              len(ch_ids) == len(set(ch_ids)))
+        check(f"  {data['node_id']}: no concrete topology in F (I9)",
+              all("edge_topology" not in c.get("ipp_executor", {})
+                  and "upstream" not in c.get("ipp_executor", {})
+                  .get("edge_capabilities", {})
+                  and "downstream" not in c.get("ipp_executor", {})
+                  .get("edge_capabilities", {})
+                  and "routing_rules" not in c.get("ipp_executor", {})
+                  .get("edge_capabilities", {})
+                  and "edge_constraints" not in c.get("ipp_executor", {})
+                  .get("edge_capabilities", {})
+                  for c in data.get("channels", [])))
+        ec = data.get("channels", [{}])[0].get("ipp_executor", {}) \
+            .get("edge_capabilities", {})
+        check(f"  {data['node_id']}: K_τ well-formed (§2.3)",
+              "upstream_compatible" in ec
+              and "downstream_compatible" in ec
+              and "routing_modes" in ec
+              and "constraint_envelope" in ec
+              and "max_parallel_edges" in ec.get("constraint_envelope", {})
+              and "resolution_policy" in ec.get("constraint_envelope", {}))
         node_ids.add(data["node_id"])
     check("node_ids unique", len(node_ids) == len(files))
     check("all expected nodes present", EXPECTED_NODES <= node_ids,
           f"missing: {EXPECTED_NODES - node_ids}")
+    harness = json.loads((ROOT / "ipp.json").read_text(encoding="utf-8"))
+    check("platform.harness declares internal_topology (§2.5)",
+          "internal_topology" in harness
+          and len(harness["internal_topology"]["edges"]) == 1)
+    edge = harness["internal_topology"]["edges"][0]
+    check("internal edge default → supervision (R1/R2/R3)",
+          edge["from"]["channel_id"] == "default"
+          and edge["from"]["port"] == "output"
+          and edge["to"]["channel_id"] == "supervision"
+          and edge["to"]["port"] == "input"
+          and edge["mode"] == "non_blocking")
+
+
+def test_internal_topology_rules():
+    print("\n[1b] Internal topology validity rules (R1–R4, I15/I16)")
+    base = {
+        "node_id": "test.topology", "$schema": IPP_028_SCHEMA,
+        "ipp_version": "0.2.8",
+        "channels": [channel_dict("test.topology", "a"),
+                     channel_dict("test.topology", "b")],
+    }
+    good = dict(base)
+    good["internal_topology"] = {"edges": [
+        {"from": {"channel_id": "a", "port": "output"},
+         "to": {"channel_id": "b", "port": "input"},
+         "mode": "blocking", "timeout_ms": 30000}]}
+    check("valid blocking edge passes R1–R4",
+          validate_definition(good) == [],
+          str(validate_definition(good)))
+
+    # R1 — port direction (I16)
+    bad_r1 = dict(base)
+    bad_r1["internal_topology"] = {"edges": [
+        {"from": {"channel_id": "a", "port": "input"},
+         "to": {"channel_id": "b", "port": "input"},
+         "mode": "blocking"}]}
+    errs = validate_definition(bad_r1)
+    check("R1: from.port must be output",
+          any("R1" in e for e in errs), str(errs))
+
+    # R2 — distinct channels
+    bad_r2 = dict(base)
+    bad_r2["internal_topology"] = {"edges": [
+        {"from": {"channel_id": "a", "port": "output"},
+         "to": {"channel_id": "a", "port": "input"},
+         "mode": "blocking"}]}
+    errs = validate_definition(bad_r2)
+    check("R2: edge must connect distinct channels",
+          any("R2" in e for e in errs), str(errs))
+
+    # R3 — channel references exist
+    bad_r3 = dict(base)
+    bad_r3["internal_topology"] = {"edges": [
+        {"from": {"channel_id": "a", "port": "output"},
+         "to": {"channel_id": "ghost", "port": "input"},
+         "mode": "blocking"}]}
+    errs = validate_definition(bad_r3)
+    check("R3: unknown channel reference rejected",
+          any("R3" in e for e in errs), str(errs))
+
+    # R4 — pipeline loop (spec §2.5) is a VALID port-level DAG
+    loop = dict(base)
+    loop["internal_topology"] = {"edges": [
+        {"from": {"channel_id": "a", "port": "output"},
+         "to": {"channel_id": "b", "port": "input"},
+         "mode": "blocking", "timeout_ms": 30000},
+        {"from": {"channel_id": "b", "port": "output"},
+         "to": {"channel_id": "a", "port": "input"},
+         "mode": "blocking", "timeout_ms": 30000}]}
+    check("R4: pipeline loop (a→b, b→a) is a valid DAG (§2.5)",
+          validate_definition(loop) == [],
+          str(validate_definition(loop)))
+
+    # invalid flow mode
+    bad_mode = dict(base)
+    bad_mode["internal_topology"] = {"edges": [
+        {"from": {"channel_id": "a", "port": "output"},
+         "to": {"channel_id": "b", "port": "input"},
+         "mode": "teleport"}]}
+    errs = validate_definition(bad_mode)
+    check("flow mode must be in {blocking, non_blocking, callback}",
+          any("mode" in e for e in errs), str(errs))
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# 2. Auto-registration + discovery
+# ══════════════════════════════════════════════════════════════════════════════
+
+SCHEMA_TREE = {
+    "ipp_object": {
+        "input": {"core_flow": ["payload", "metadata", "control_status"],
+                  "accommodation": ["routing_addressing", "policies_qos"],
+                  "template": ["schema"]},
+        "process": ["type", "description"],
+        "output": {"core_flow": ["payload", "metadata", "control_status"],
+                    "accommodation": ["routing_addressing", "policies_qos"],
+                    "template": ["schema"]},
+    },
+    "ipp_executor": {
+        "integrity": ["checksum_algorithm", "signature_required",
+                      "verification_endpoint", "payload_validation_schema"],
+        "policy": ["max_cost_per_call_usd", "max_latency_ms",
+                   "rate_limit_rps", "security_clearance", "retry_policy"],
+        "provenance": ["audit_level", "log_endpoint", "chain_of_custody"],
+        "error_handling": ["fallback_nodes", "circuit_breaker",
+                           "escalation_policy"],
+        "edge_capabilities": ["upstream_compatible", "downstream_compatible",
+                              "routing_modes", "constraint_envelope"],
+    },
+}
+
+
+def _walk_tree(block: dict, tree: dict, tag: str) -> list[str]:
+    """Full-property walk: every key the schema declares must be present
+    (strict completeness, not just schema-required)."""
+    issues: list[str] = []
+    for key, sub in tree.items():
+        if key not in block:
+            issues.append(f"{tag} missing '{key}'")
+            continue
+        if isinstance(sub, dict):
+            for pname, pkeys in sub.items():
+                p = block[key].get(pname, {})
+                if not isinstance(p, dict):
+                    issues.append(f"{tag}.{key}.{pname} not an object")
+                    continue
+                for k in pkeys:
+                    if k not in p:
+                        issues.append(f"{tag}.{key}.{pname} missing '{k}'")
+        else:
+            for k in sub:
+                if k not in block[key]:
+                    issues.append(f"{tag}.{key} missing '{k}'")
+    return issues
+
+
+def test_json_strict_completeness():
+    print("\n[1c] Strict JSON completeness — every schema-declared field")
+    files = discover_ipp_files(ROOT)
+    clean = True
+    for f in files:
+        data = json.loads(f.read_text(encoding="utf-8"))
+        nid = data["node_id"]
+        for ci, c in enumerate(data.get("channels", [])):
+            tag = f"{nid}/ch[{ci}]"
+            issues = _walk_tree(c.get("ipp_object") or {},
+                                SCHEMA_TREE["ipp_object"], f"{tag}.obj")
+            issues += _walk_tree(c.get("ipp_executor") or {},
+                                 SCHEMA_TREE["ipp_executor"], f"{tag}.ex")
+            ec = (c.get("ipp_executor") or {}).get("edge_capabilities") or {}
+            ce = ec.get("constraint_envelope") or {}
+            for k in ("max_parallel_edges", "acknowledgment",
+                      "backpressure_modes", "resolution_policy"):
+                if k not in ce:
+                    issues.append(f"{tag}.constraint_envelope missing '{k}'")
+            for grp in ("upstream_compatible", "downstream_compatible"):
+                for cls in ec.get(grp, []) or []:
+                    for k in ("node_class", "edge_count_range",
+                              "compatibility"):
+                        if k not in cls:
+                            issues.append(f"{tag}.{grp} class missing '{k}'")
+                    ecr = cls.get("edge_count_range")
+                    if not isinstance(ecr, dict) or "min" not in ecr \
+                            or "max" not in ecr:
+                        issues.append(f"{tag}.{grp} edge_count_range broken")
+            rp = ((c.get("ipp_executor") or {}).get("policy") or {}) \
+                .get("retry_policy")
+            if not isinstance(rp, dict) or "max_retries" not in rp \
+                    or "backoff_strategy" not in rp:
+                issues.append(f"{tag}.retry_policy incomplete")
+            cb = ((c.get("ipp_executor") or {}).get("error_handling") or {}) \
+                .get("circuit_breaker")
+            if not isinstance(cb, dict) or "failure_threshold" not in cb \
+                    or "recovery_timeout_ms" not in cb:
+                issues.append(f"{tag}.circuit_breaker incomplete")
+            ep = ((c.get("ipp_executor") or {}).get("error_handling") or {}) \
+                .get("escalation_policy")
+            if not isinstance(ep, dict) or "max_escalation_depth" not in ep \
+                    or "escalation_delay_ms" not in ep:
+                issues.append(f"{tag}.escalation_policy incomplete")
+            pvs = ((c.get("ipp_executor") or {}).get("integrity") or {}) \
+                .get("payload_validation_schema")
+            if not isinstance(pvs, dict) or not pvs:
+                issues.append(f"{tag}.payload_validation_schema empty")
+            for pname in ("input", "output"):
+                tmpl = ((c.get("ipp_object") or {}).get(pname) or {}) \
+                    .get("template") or {}
+                sch = tmpl.get("schema")
+                if not isinstance(sch, dict) or not sch:
+                    issues.append(f"{tag}.{pname}.template.schema empty")
+            if issues:
+                clean = False
+                print(f"  [FAIL] {tag}: {'; '.join(issues[:4])}")
+    check("all files strictly complete (§2/§9 full tree)", clean)
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -112,14 +407,18 @@ def test_registration():
         ids = ipp_api.get_registry().get_node_ids_by_folder(folder)
         check(f"{folder}/ registered ({len(ids)} nodes)", len(ids) >= 1
               and all(n.startswith(prefix) for n in ids), str(ids))
+    # v0.2.8 — harness is a multi-channel node
+    check("platform.harness registers 2 channels",
+          sorted(ipp_api.get_registry().list_channels("platform.harness"))
+          == ["default", "supervision"])
 
 
 # ══════════════════════════════════════════════════════════════════════════════
-# 3. Construction — Γ produces (Ω, Ξ) for every node (§7.8)
+# 3. Construction — Γ produces ({Ω_k, Ξ_k}, E_int) for every node (§8)
 # ══════════════════════════════════════════════════════════════════════════════
 
 def test_construction():
-    print("\n[3] IPP Constructor Γ → (Ω, Ξ) for every node")
+    print("\n[3] IPP Constructor Γ → ({Ω_k, Ξ_k}) for every node")
     for node_id in ipp_api.list_nodes():
         node = ipp_api.construct(node_id)
         ex = node.executor
@@ -130,11 +429,16 @@ def test_construction():
               ex.checksum_algorithm in ("sha256", "sha512", "blake3")
               and ex.audit_level in ("none", "summary", "full")
               and ex.max_retries >= 0)
-        check(f"  {node_id}: edge topology (τ) loaded",
-              hasattr(ex.topology, "upstream")
-              and hasattr(ex.topology, "downstream")
-              and ex.topology.edge_constraints.backpressure_policy
-              in ("drop", "buffer", "block"))
+        check(f"  {node_id}: capability space K_τ loaded",
+              hasattr(ex.capability_space, "upstream_compatible")
+              and hasattr(ex.capability_space, "downstream_compatible")
+              and ex.capability_space.constraint_envelope.max_parallel_edges >= 1)
+        check(f"  {node_id}: realized topology τ* built-in (I10)",
+              ex.realized_topology is not None
+              and isinstance(ex.realized_topology, RealizedTopology)
+              and ex.realized_topology.downstream is not None)
+        check(f"  {node_id}: per-channel peer set (I12–I14)",
+              len(ipp_api.get_registry().list_channels(node_id)) >= 1)
 
 
 def test_folder_executor_surfaces():
@@ -214,7 +518,7 @@ def test_independence():
         defn = dict(base)
         defn["node_id"] = f"test.indep.{tag}"
         obj, ex = ipp_api.get_constructor().construct(
-            ipp.datatypes.IPPDefinition.from_dict(defn),
+            IPPDefinition.from_dict(defn),
             lambda p, c: {"ok": True})
         # Lifecycle: independent state machines (Theorem 2.1)
         obj.drain()
@@ -293,7 +597,206 @@ def test_routing_topology():
 
 
 # ══════════════════════════════════════════════════════════════════════════════
-# 4. Execution — real operations through the guardrail envelope (§7.5.5)
+# 3g. Multi-channel construction + internal edge topology (§1.2, §2.5, I15)
+# ══════════════════════════════════════════════════════════════════════════════
+
+def test_multi_channel_pipeline():
+    print("\n[3g] Multi-channel node with blocking internal edges (§2.5)")
+    state = {"a_calls": 0, "b_calls": 0}
+    tmp_a = tempfile.mktemp(suffix=".jsonl")
+    tmp_b = tempfile.mktemp(suffix=".jsonl")
+
+    def handler_a(p, c):
+        state["a_calls"] += 1
+        depth = p.get("depth", 0)
+        if depth >= 3:
+            # pipeline termination — R* routes to no internal target
+            return {"done": True, "depth": depth, "internal_route": []}
+        return {"value": depth + 1, "depth": depth + 1}
+
+    def handler_b(p, c):
+        state["b_calls"] += 1
+        return {"value": p.get("value", 0) + 10, "depth": p.get("depth", 0)}
+
+    defn = {
+        "$schema": IPP_028_SCHEMA, "ipp_version": "0.2.8",
+        "node_id": "test.pipeline",
+        "channels": [channel_dict("test.pipeline", "ch_a",
+                                  log_endpoint=tmp_a),
+                     channel_dict("test.pipeline", "ch_b",
+                                  log_endpoint=tmp_b)],
+        "internal_topology": {"edges": [
+            {"from": {"channel_id": "ch_a", "port": "output"},
+             "to": {"channel_id": "ch_b", "port": "input"},
+             "mode": "blocking", "timeout_ms": 30000},
+            {"from": {"channel_id": "ch_b", "port": "output"},
+             "to": {"channel_id": "ch_a", "port": "input"},
+             "mode": "blocking", "timeout_ms": 30000}]},
+    }
+    constructor = ipp_api.get_constructor()
+    peers, internal = constructor.construct_all(
+        IPPDefinition.from_dict(copy_deep(defn)),
+        handlers={"ch_a": handler_a, "ch_b": handler_b})
+    check("Γ produces 2 channel pairs (|I| = 5 peers)",
+          set(peers) == {"ch_a", "ch_b"})
+    obj_a, ex_a = peers["ch_a"]
+    obj_b, ex_b = peers["ch_b"]
+    check("channels are independent objects (Theorem 1b)",
+          obj_a is not obj_b and ex_a is not ex_b)
+    check("I^out wired for ch_a (1 edge)",
+          len(ex_a.realized_topology.internal_out) == 1)
+    check("I^out wired for ch_b (1 edge)",
+          len(ex_b.realized_topology.internal_out) == 1)
+    check("I^in wired for ch_a (1 edge)",
+          len(ex_a.realized_topology.internal_in) == 1)
+    check("I^in wired for ch_b (1 edge)",
+          len(ex_b.realized_topology.internal_in) == 1)
+    check("node channel routing table embedded (Step 6)",
+          ex_a.channel_executor("ch_b") is ex_b)
+
+    # Execute ch_a: the outer result is ch_a's OWN output; the blocking
+    # internal edges carry the pipeline a→b→a→b→a until the depth
+    # limit terminates it (X8 request-response semantics).
+    result = ex_a.execute({"depth": 0})
+    check("source channel output returned (blocking dispatch)",
+          result.ok and result.output == {"value": 1, "depth": 1},
+          str(result.output))
+    check("pipeline loop traversed a→b→a→b→a then terminated (X8)",
+          state["a_calls"] == 4 and state["b_calls"] == 3,
+          f"a={state['a_calls']} b={state['b_calls']}")
+    check("blocking edges completed (internal_targets)",
+          all(t["status"] == "completed"
+              for t in result.routing.internal_targets),
+          str(result.routing.internal_targets))
+    # Axiom X9 — traversals recorded on both sides
+    ok_chain = True
+    for ex in (ex_a, ex_b):
+        ok, _ = ex.audit_log.verify()
+        ok_chain = ok_chain and ok
+        recs = ex.audit_log.read(50)
+        traversals = [r for r in recs
+                      if r.get("operation") == "internal_dispatch"
+                      or r.get("internal_edges")]
+        ok_chain = ok_chain and len(traversals) >= 1
+    check("X9: internal-edge traversals in both logs + chains verify",
+          ok_chain)
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# 3h. Internal flow control — Axiom X8 (blocking θ / non_blocking / callback)
+# ══════════════════════════════════════════════════════════════════════════════
+
+def test_internal_flow_control():
+    print("\n[3h] Internal edge flow control (Axiom X8)")
+
+    # ── blocking with timeout θ → internal_timeout ─────────────────────
+    def slow_handler(p, c):
+        time.sleep(1.5)
+        return {"slow": True}
+
+    defn_timeout = {
+        "$schema": IPP_028_SCHEMA, "ipp_version": "0.2.8",
+        "node_id": "test.timeout",
+        "channels": [channel_dict("test.timeout", "src",
+                                  log_endpoint=tempfile.mktemp(suffix=".jsonl")),
+                     channel_dict("test.timeout", "slow")],
+        "internal_topology": {"edges": [
+            {"from": {"channel_id": "src", "port": "output"},
+             "to": {"channel_id": "slow", "port": "input"},
+             "mode": "blocking", "timeout_ms": 300}]},
+    }
+    constructor = ipp_api.get_constructor()
+    peers, _ = constructor.construct_all(
+        IPPDefinition.from_dict(copy_deep(defn_timeout)),
+        handlers={"src": lambda p, c: {"sent": True},
+                  "slow": slow_handler})
+    ex_src = peers["src"][1]
+    t0 = time.monotonic()
+    result = ex_src.execute({"operation": "ping"})
+    elapsed = time.monotonic() - t0
+    check("blocking edge timed out (θ=300ms) → ε fallback",
+          result.routing.internal_targets
+          and result.routing.internal_targets[0]["status"] == "timeout"
+          and any(g.stage == "internal_dispatch"
+                  and g.error_code == "IPP_INTERNAL_TIMEOUT"
+                  for g in result.guards),
+          f"targets={result.routing.internal_targets}")
+    check("timeout honored promptly (< 1s)",
+          elapsed < 1.0, f"elapsed={elapsed:.2f}s")
+    check("timeout recorded in provenance (X8/X9)",
+          any(r.get("operation") == "internal_timeout"
+              for r in ex_src.audit_log.read(50)))
+
+    # ── non_blocking — fire and continue ────────────────────────────────
+    nb_state = {"b_calls": 0}
+
+    def nb_b(p, c):
+        nb_state["b_calls"] += 1
+        return {"done": True}
+
+    defn_nb = {
+        "$schema": IPP_028_SCHEMA, "ipp_version": "0.2.8",
+        "node_id": "test.nonblocking",
+        "channels": [channel_dict("test.nonblocking", "a"),
+                     channel_dict("test.nonblocking", "b")],
+        "internal_topology": {"edges": [
+            {"from": {"channel_id": "a", "port": "output"},
+             "to": {"channel_id": "b", "port": "input"},
+             "mode": "non_blocking"}]},
+    }
+    peers, _ = constructor.construct_all(
+        IPPDefinition.from_dict(copy_deep(defn_nb)),
+        handlers={"a": lambda p, c: {"fired": True}, "b": nb_b})
+    ex_a = peers["a"][1]
+    result = ex_a.execute({"operation": "x"})
+    check("non_blocking: source returns immediately (status dispatched)",
+          result.ok
+          and result.routing.internal_targets[0]["status"] == "dispatched",
+          str(result.routing.internal_targets))
+    time.sleep(0.4)
+    check("non_blocking: target processes asynchronously",
+          nb_state["b_calls"] == 1, f"b_calls={nb_state['b_calls']}")
+
+    # ── callback — target invokes the source's callback ─────────────────
+    cb_state = {"callback_deliveries": []}
+
+    def cb_a(p, c):
+        if c.extras.get("from_callback"):
+            cb_state["callback_deliveries"].append(p.get("value"))
+            return {"received": True, "internal_route": []}
+        return {"request": True}
+
+    def cb_b(p, c):
+        return {"value": 42}
+
+    defn_cb = {
+        "$schema": IPP_028_SCHEMA, "ipp_version": "0.2.8",
+        "node_id": "test.callback",
+        "channels": [channel_dict("test.callback", "a",
+                                  log_endpoint=tempfile.mktemp(suffix=".jsonl")),
+                     channel_dict("test.callback", "b")],
+        "internal_topology": {"edges": [
+            {"from": {"channel_id": "a", "port": "output"},
+             "to": {"channel_id": "b", "port": "input"},
+             "mode": "callback"}]},
+    }
+    peers, _ = constructor.construct_all(
+        IPPDefinition.from_dict(copy_deep(defn_cb)),
+        handlers={"a": cb_a, "b": cb_b})
+    ex_a = peers["a"][1]
+    result = ex_a.execute({"operation": "ask"})
+    time.sleep(0.4)
+    check("callback: source dispatched with callback reference",
+          result.ok and result.routing.internal_targets[0]["mode"] == "callback")
+    check("callback: target routed result to source input port (X8)",
+          cb_state["callback_deliveries"] == [42],
+          str(cb_state["callback_deliveries"]))
+    check("callback delivery produced a second audited pass",
+          len(ex_a.audit_log.read(50)) >= 2)
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# 4. Execution — real operations through the guardrail envelope (§5.5)
 # ══════════════════════════════════════════════════════════════════════════════
 
 def test_knowledge_graph_execution():
@@ -306,7 +809,7 @@ def test_knowledge_graph_execution():
                         {"operation": "add_node",
                          "data": {"id": "ipp", "type": "ipp_test_concept",
                                   "label": "Information Processing Protocol",
-                                  "properties": {"version": "0.2.3"}}})
+                                  "properties": {"version": "0.2.8"}}})
     check("add_node succeeds through guardrail", r.ok and r.record.status == "success")
     check("output checksum attached", len(r.record.output_checksum) == 64)
 
@@ -390,7 +893,7 @@ def test_chat_history_execution():
     r = ipp_api.execute("chat_history.persistence",
                         {"operation": "create_project",
                          "data": {"name": "ipp-test-project",
-                                  "description": "IPP v0.2.3 verification"}})
+                                  "description": "IPP v0.2.8 verification"}})
     check("create_project", r.ok and "project" in r.output, str(r.output)[:120])
     pid = r.output["project"].get("id")
 
@@ -409,7 +912,7 @@ def test_chat_history_execution():
 def test_ui_execution():
     print("\n[4f] ui.web — interface operations")
     r = ipp_api.execute("ui.web", {"operation": "version"})
-    check("version", r.ok and r.output["ipp_version"] == "0.2.3", str(r.output))
+    check("version", r.ok and r.output["ipp_version"] == "0.2.8", str(r.output))
 
     r = ipp_api.execute("ui.web", {"operation": "server_status"})
     check("server_status", r.ok and "running" in r.output)
@@ -441,7 +944,7 @@ def test_mcp_execution():
 
 
 # ══════════════════════════════════════════════════════════════════════════════
-# 5. Guardrail enforcement (§7.5.6)
+# 5. Guardrail enforcement (§5.6)
 # ══════════════════════════════════════════════════════════════════════════════
 
 def test_guardrails():
@@ -464,8 +967,8 @@ def test_guardrails():
     # 5c. Rate limit enforcement with a purpose-built executor (π)
     defn = load_definition_file(ROOT / "knowledge_graph" / "ipp.json").to_dict()
     defn["node_id"] = "test.rate_limited"
-    defn["ipp_executor"]["policy"]["rate_limit_rps"] = 1
-    defn["ipp_executor"]["policy"]["security_clearance"] = "public"
+    defn["channels"][0]["ipp_executor"]["policy"]["rate_limit_rps"] = 1
+    defn["channels"][0]["ipp_executor"]["policy"]["security_clearance"] = "public"
     ex = ipp_api.get_constructor().construct_from_dict(
         defn, lambda p, c: {"ok": True})
     first = ex.execute({"operation": "stats"})
@@ -477,8 +980,8 @@ def test_guardrails():
 
     # 5d. Integrity: checksum mismatch rejection (ι_pre)
     payload = {"operation": "stats"}
-    good = ipp.datatypes.compute_checksum(payload)
-    bad = ipp.datatypes.compute_checksum({"operation": "tampered"})
+    good = compute_checksum(payload)
+    bad = compute_checksum({"operation": "tampered"})
     r = ipp_api.execute("knowledge_graph.kgp", payload, expected_checksum=bad)
     check("checksum mismatch rejected", not r.ok
           and r.policy.error_code == "IPP_INTEGRITY_CHECKSUM_MISMATCH",
@@ -489,8 +992,8 @@ def test_guardrails():
     # 5e. Circuit breaker: failing handler trips the breaker (ε)
     defn2 = load_definition_file(ROOT / "knowledge_graph" / "ipp.json").to_dict()
     defn2["node_id"] = "test.breaker"
-    defn2["ipp_executor"]["policy"]["rate_limit_rps"] = 0
-    defn2["ipp_executor"]["error_handling"]["circuit_breaker"] = {
+    defn2["channels"][0]["ipp_executor"]["policy"]["rate_limit_rps"] = 0
+    defn2["channels"][0]["ipp_executor"]["error_handling"]["circuit_breaker"] = {
         "failure_threshold": 1, "recovery_timeout_ms": 60000}
     ex2 = ipp_api.get_constructor().construct_from_dict(
         defn2, lambda p, c: (_ for _ in ()).throw(RuntimeError("boom")))
@@ -506,8 +1009,8 @@ def test_guardrails():
     # 5f. Retry with backoff: transient failure then success (ε)
     defn3 = load_definition_file(ROOT / "knowledge_graph" / "ipp.json").to_dict()
     defn3["node_id"] = "test.retry"
-    defn3["ipp_executor"]["policy"]["rate_limit_rps"] = 0
-    defn3["ipp_executor"]["policy"]["retry_policy"] = {
+    defn3["channels"][0]["ipp_executor"]["policy"]["rate_limit_rps"] = 0
+    defn3["channels"][0]["ipp_executor"]["policy"]["retry_policy"] = {
         "max_retries": 2, "backoff_strategy": "constant"}
     state = {"calls": 0}
 
@@ -535,7 +1038,7 @@ def test_guardrails():
 
 
 # ══════════════════════════════════════════════════════════════════════════════
-# 6. Recursive self-improvement — hot swap (I4 / I5, §7.8.3)
+# 6. Recursive self-improvement — hot swap (I4 / I5, §8.3)
 # ══════════════════════════════════════════════════════════════════════════════
 
 def test_entrypoint_enforcement():
@@ -562,11 +1065,11 @@ def test_hot_swap():
     before = reg.get_node_info(node_id)["runtime"]["generation"]
     old_executor = reg.get_executor(node_id)
 
-    # Supervisor modifies ξ_decl and re-invokes Γ (recall, §7.8.3)
+    # Supervisor modifies ξ_decl and re-invokes Γ (recall, §8.3)
     new_defn = load_definition_file(ROOT / "knowledge_graph" / "ipp.json").to_dict()
-    new_defn["ipp_object"]["process"]["description"] += \
+    new_defn["channels"][0]["ipp_object"]["process"]["description"] += \
         " [improved by supervisor: tightened latency budget]"
-    new_defn["ipp_executor"]["policy"]["max_latency_ms"] = 500
+    new_defn["channels"][0]["ipp_executor"]["policy"]["max_latency_ms"] = 500
 
     ipp_api.hot_swap(node_id, new_defn)
     after = reg.get_node_info(node_id)["runtime"]["generation"]
@@ -581,18 +1084,167 @@ def test_hot_swap():
 
 
 # ══════════════════════════════════════════════════════════════════════════════
-# 7. Provenance / audit completeness (I6 / Axiom X3)
+# 6b. Channel operations — add / remove / internal re-spec (§6.3, §8.3)
+# ══════════════════════════════════════════════════════════════════════════════
+
+def test_recall_channel_integrity():
+    print("\n[6a] Channel-scoped recall — table + internal wiring intact (§8.3)")
+    state = {"b_calls": 0}
+
+    def handler_a(p, c):
+        return {"value": p.get("value", 0) + 1}
+
+    def handler_b(p, c):
+        state["b_calls"] += 1
+        return {"value": p.get("value", 0) + 10}
+
+    defn = {
+        "$schema": IPP_028_SCHEMA, "ipp_version": "0.2.8",
+        "node_id": "test.recall",
+        "channels": [channel_dict("test.recall", "ch_a"),
+                     channel_dict("test.recall", "ch_b")],
+        "internal_topology": {"edges": [
+            {"from": {"channel_id": "ch_a", "port": "output"},
+             "to": {"channel_id": "ch_b", "port": "input"},
+             "mode": "blocking", "timeout_ms": 30000}]},
+    }
+    constructor = ipp_api.get_constructor()
+    peers, _ = constructor.construct_all(
+        IPPDefinition.from_dict(copy_deep(defn)),
+        handlers={"ch_a": handler_a, "ch_b": handler_b})
+    obj_b, ex_b = peers["ch_b"]
+    peers = dict(peers)  # live sibling map
+
+    # ── recall ch_a (NON-default channel) ──────────────────────────────
+    new_defn = IPPDefinition.from_dict(copy_deep(defn))
+    new_defn.channel("ch_a").ipp_executor.policy.max_latency_ms = 999
+    obj_a = peers["ch_a"][0]
+    new_obj_a, new_ex_a = obj_a.recall(new_defn.to_dict(), channels=peers)
+    check("recall returns the recalled channel's pair (not the first)",
+          new_obj_a.channel_id == "ch_a" and new_ex_a.channel_id == "ch_a",
+          f"obj={new_obj_a.channel_id} ex={new_ex_a.channel_id}")
+    check("recalled executor carries the modified declaration",
+          new_ex_a.max_latency_ms == 999, str(new_ex_a.max_latency_ms))
+    check("recalled executor wired into node routing table (Step 6)",
+          new_ex_a.channel_executor("ch_b") is ex_b)
+    check("sibling executor untouched (I14)",
+          peers["ch_b"][1] is ex_b and ex_b.channel_executor("ch_a")
+          is new_ex_a)
+    check("I^out re-wired onto the new channel (internal edge kept)",
+          len(new_ex_a.realized_topology.internal_out) == 1
+          and new_ex_a.realized_topology.internal_out[0]
+          ["to"]["channel_id"] == "ch_b")
+    check("I^in of sibling points at the new channel",
+          len(ex_b.realized_topology.internal_in) == 1
+          and ex_b.realized_topology.internal_in[0]
+          ["from"]["channel_id"] == "ch_a")
+
+    # the re-wired pipeline still dispatches end-to-end (X8)
+    r = new_ex_a.execute({"value": 0})
+    check("re-wired internal dispatch works after recall",
+          r.ok and r.routing.internal_targets
+          and r.routing.internal_targets[0]["status"] == "completed",
+          str(r.routing.internal_targets))
+    check("target handler executed once",
+          state["b_calls"] == 1, f"b_calls={state['b_calls']}")
+
+    # ── executor-initiated recall with rewire=True (I11, non-default ch)
+    old_ex_b = ex_b
+    new_obj_b, new_ex_b = old_ex_b.recall(
+        new_defn.to_dict(), channels=peers)
+    check("executor recall (γ_Ξ) re-constructs its channel",
+          new_ex_b.channel_id == "ch_b" and new_ex_b is not old_ex_b)
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# 6b. Channel operations — add / remove / internal re-spec (§6.3, §8.3)
+# ══════════════════════════════════════════════════════════════════════════════
+
+def test_channel_ops():
+    print("\n[6b] Channel hot-add / removal / internal re-spec (§6.3, §8.3)")
+    node_id = "chat_history.persistence"
+    reg = ipp_api.get_registry()
+    # ── add_channel: hot-add a new channel to a live node ───────────────
+    sibling_before = reg.get_channel_executor(node_id, "default")
+    added = ipp_api.add_channel(
+        node_id, channel_dict(node_id, "ingest"),
+        internal_topology={"edges": [
+            {"from": {"channel_id": "default", "port": "output"},
+             "to": {"channel_id": "ingest", "port": "input"},
+             "mode": "non_blocking"}]})
+    check("add_channel constructs (Ω_{n+1}, Ξ_{n+1})",
+          added["channel_id"] == "ingest"
+          and "ingest" in reg.list_channels(node_id))
+    check("add_channel wires internal edge (I^out on default)",
+          any(e.get("to", {}).get("channel_id") == "ingest"
+              for e in reg.get_channel_executor(node_id, "default")
+              .realized_topology.internal_out))
+    check("add_channel never rebuilds siblings (I14)",
+          reg.get_channel_executor(node_id, "default") is sibling_before)
+
+    # the new channel executes independently (I12–I14)
+    r = ipp_api.execute_channel(node_id, "ingest", {"operation": "hello"})
+    check("new channel executes through its own envelope",
+          r.record.channel_id == "ingest", r.record.channel_id)
+
+    # ── remove_channel: drain + destroy; incident edges dropped ─────────
+    removed = ipp_api.remove_channel(node_id, "ingest")
+    check("remove_channel drains and destroys channel k",
+          removed["removed"] is True
+          and "ingest" not in ipp_api.get_registry().list_channels(node_id))
+    check("incident internal edges dropped (I15 re-wire)",
+          removed["internal_edges"] == 0
+          and ipp_api.get_registry()
+          .get_channel_executor(node_id, "default")
+          .realized_topology.internal_out == [])
+
+    # ── recall_internal: atomic internal re-spec ────────────────────────
+    # R2 — self-edge must be rejected atomically
+    self_edge = {"edges": [
+        {"from": {"channel_id": "default", "port": "output"},
+         "to": {"channel_id": "default", "port": "input"},
+         "mode": "blocking", "timeout_ms": 1000}]}
+    try:
+        ipp_api.recall_internal(node_id, self_edge)
+        rejected = False
+    except (ValueError, KeyError):
+        rejected = True
+    check("recall_internal rejects invalid topology (R2)",
+          rejected, "self-edge accepted?!")
+    check("rejected re-spec left topology untouched (atomic)",
+          ipp_api.get_registry()
+          .get_channel_executor(node_id, "default")
+          .realized_topology.internal_out == [])
+
+    empty_topo = {"edges": []}
+    res = ipp_api.recall_internal(node_id, empty_topo)
+    check("recall_internal atomically re-wires E_int (empty set)",
+          res["internal_edges"] == []
+          and ipp_api.get_registry()
+          .get_channel_executor(node_id, "default")
+          .realized_topology.internal_out == [])
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# 7. Provenance / audit completeness (I6 / X3 / X9)
 # ══════════════════════════════════════════════════════════════════════════════
 
 def test_audit():
-    print("\n[7] Provenance & audit chain (spec §7.5, invariant I6)")
+    print("\n[7] Provenance & audit chain (spec §5, invariants I6/X3/X9)")
     ok, detail = ipp_api.audit_verify()
-    check("audit hash chain verifies", ok, detail)
-    records = ipp_api.audit_read(limit=5, node_id="knowledge_graph.kgp")
+    check("audit hash chain verifies (all channels)", ok, detail)
+    records = ipp_api.audit_read(limit=20, node_id="knowledge_graph.kgp")
     check("audit records for kgp exist", len(records) >= 1)
-    if records:
-        rec = records[-1]
-        check("record has checksums + hashes",
+    # Every record must carry the chain hash; execution/resolution
+    # records must carry both checksums (rejection records legitimately
+    # have no output — pre-execution rejections).
+    all_chained = all(bool(r.get("record_hash")) for r in records)
+    check("all records chained (record_hash present)", all_chained)
+    full = [r for r in records
+            if r.get("status") in ("success", "resolution", "fallback")]
+    if full:
+        rec = full[0]
+        check("execution record has checksums + hashes",
               bool(rec["input_hash"]) and bool(rec["output_checksum"])
               and bool(rec["record_hash"]))
         check("record chained (previous hash present)",
@@ -600,11 +1252,11 @@ def test_audit():
 
 
 # ══════════════════════════════════════════════════════════════════════════════
-# 8. Migration — μ : F_2.2 → F_2.3 (§7.11.2, Definition 11)
+# 8. Migration — μ : F_2.2 → F_2.8, μ : F_2.3 → F_2.8, μ : F_2.6 → F_2.8 (§9)
 # ══════════════════════════════════════════════════════════════════════════════
 
 def test_migration():
-    print("\n[8] Migration μ : F_2.2 → F_2.3 (spec §7.11.2)")
+    print("\n[8] Migration μ : F_2.2 → F_2.8 (spec §9)")
     legacy = {
         "$schema": "https://ipp-spec.org/v0.2.2/schema.json",
         "ipp_version": "0.2.2",
@@ -642,26 +1294,283 @@ def test_migration():
     }
     migrated = migrate_v022(legacy)
     check("constructor_declaration ↦ ipp_executor",
-          "ipp_executor" in migrated and "constructor_declaration"
-          not in migrated)
+          "ipp_executor" in migrated["channels"][0]
+          and "constructor_declaration" not in migrated)
+    check("single pair wrapped into channels (channel_id default, §2.1)",
+          migrated["channels"][0]["channel_id"] == "default"
+          and "ipp_object" in migrated["channels"][0])
     check("schema/version bumped",
-          migrated["$schema"] == "https://ipp-spec.org/v0.2.3/schema.json"
-          and migrated["ipp_version"] == "0.2.3")
-    check("vacuous edge_topology added (Theorem 5)",
-          migrated["ipp_executor"]["edge_topology"]["upstream"] == []
-          and migrated["ipp_executor"]["edge_topology"]
-          ["edge_constraints"]["backpressure_policy"] == "drop")
+          migrated["$schema"] == IPP_028_SCHEMA
+          and migrated["ipp_version"] == "0.2.8")
+    check("vacuous edge_capabilities added (I9)",
+          "edge_capabilities" in migrated["channels"][0]["ipp_executor"]
+          and "upstream_compatible"
+          in migrated["channels"][0]["ipp_executor"]["edge_capabilities"])
     check("migrated definition validates",
           validate_definition(migrated) == [])
 
 
+def test_migration_v023():
+    print("\n[8b] Migration μ : F_2.3 → F_2.8 — topology decoupling (I9)")
+    v023 = {
+        "$schema": "https://ipp-spec.org/v0.2.3/schema.json",
+        "ipp_version": "0.2.3",
+        "node_id": "legacy.node",
+        "ipp_object": {
+            "input": {"core_flow": {"payload": {"type": "object"},
+                                    "metadata": {}, "control_status": {}},
+                      "accommodation": {"routing_addressing": {},
+                                        "policies_qos": {}},
+                      "template": {"schema": {}}},
+            "process": {"type": "test", "description": "legacy"},
+            "output": {"core_flow": {"payload": {"type": "object"},
+                                     "metadata": {}, "control_status": {}},
+                       "accommodation": {"routing_addressing": {},
+                                         "policies_qos": {}},
+                       "template": {"schema": {}}},
+        },
+        "ipp_executor": {
+            "integrity": {"checksum_algorithm": "sha256",
+                          "signature_required": False,
+                          "verification_endpoint": None,
+                          "payload_validation_schema": None},
+            "policy": {"max_cost_per_call_usd": 0.0, "max_latency_ms": 1000,
+                       "rate_limit_rps": 0, "security_clearance": "internal",
+                       "retry_policy": {"max_retries": 0,
+                                        "backoff_strategy": "constant"}},
+            "provenance": {"audit_level": "none", "log_endpoint": "",
+                           "chain_of_custody": False},
+            "error_handling": {"fallback_nodes": [],
+                               "circuit_breaker": {"failure_threshold": 5,
+                                                   "recovery_timeout_ms": 30000},
+                               "escalation_policy": {"max_escalation_depth": 1,
+                                                     "escalation_delay_ms": 0}},
+            "edge_topology": {
+                "upstream": ["agents.acp"],
+                "downstream": ["tools.mcp", "llms.api"],
+                "routing_rules": {"dispatch": "multicast"},
+                "edge_constraints": {"max_parallel_edges": 2,
+                                     "require_acknowledgment": False,
+                                     "backpressure_policy": "buffer"},
+            },
+        },
+    }
+    migrated, realized = migrate_v023(v023)
+    check("edge_topology removed from F (I9)",
+          "edge_topology" not in migrated["channels"][0]["ipp_executor"]
+          and "upstream" not in migrated["channels"][0]
+          ["ipp_executor"]["edge_capabilities"])
+    check("single pair wrapped into channels (channel_id default)",
+          migrated["channels"][0]["channel_id"] == "default")
+    check("capability space derived from peers",
+          any(c["node_class"] == "agents"
+              for c in migrated["channels"][0]
+              ["ipp_executor"]["edge_capabilities"]["upstream_compatible"])
+          and any(c["node_class"] == "tools"
+                  for c in migrated["channels"][0]
+                  ["ipp_executor"]["edge_capabilities"]["downstream_compatible"]))
+    check("version bumped to 0.2.8",
+          migrated["ipp_version"] == "0.2.8")
+    check("concrete wiring preserved as τ* (runtime state)",
+          realized["downstream"] == ["tools.mcp", "llms.api"]
+          and realized["upstream"] == ["agents.acp"]
+          and realized["routing_rules"]["dispatch"] == "multicast")
+    check("migrated definition validates", validate_definition(migrated) == [])
+
+
+def test_migration_v026():
+    print("\n[8c] Migration μ : F_2.6 → F_2.8 — channels restructure (§2.1)")
+    v026 = {
+        "$schema": "https://ipp-spec.org/v0.2.6/schema.json",
+        "ipp_version": "0.2.6",
+        "node_id": "legacy.node",
+        "ipp_object": {
+            "input": {"core_flow": {"payload": {"type": "object"},
+                                    "metadata": {}, "control_status": {}},
+                      "accommodation": {"routing_addressing": {},
+                                        "policies_qos": {}},
+                      "template": {"schema": {}}},
+            "process": {"type": "test", "description": "legacy"},
+            "output": {"core_flow": {"payload": {"type": "object"},
+                                     "metadata": {}, "control_status": {}},
+                       "accommodation": {"routing_addressing": {},
+                                         "policies_qos": {}},
+                       "template": {"schema": {}}},
+        },
+        "ipp_executor": {
+            "integrity": {"checksum_algorithm": "sha256",
+                          "signature_required": False,
+                          "verification_endpoint": None,
+                          "payload_validation_schema": None},
+            "policy": {"max_cost_per_call_usd": 0.0, "max_latency_ms": 1000,
+                       "rate_limit_rps": 0, "security_clearance": "internal",
+                       "retry_policy": {"max_retries": 0,
+                                        "backoff_strategy": "constant"}},
+            "provenance": {"audit_level": "none", "log_endpoint": "",
+                           "chain_of_custody": False},
+            "error_handling": {"fallback_nodes": [],
+                               "circuit_breaker": {"failure_threshold": 5,
+                                                   "recovery_timeout_ms": 30000},
+                               "escalation_policy": {"max_escalation_depth": 1,
+                                                     "escalation_delay_ms": 0}},
+            "edge_capabilities": {
+                "upstream_compatible": [],
+                "downstream_compatible": [],
+                "routing_modes": ["unicast"],
+                "constraint_envelope": {
+                    "max_parallel_edges": 8, "acknowledgment": "optional",
+                    "backpressure_modes": ["buffer"],
+                    "resolution_policy": "constructor_resolved"},
+            },
+        },
+    }
+    migrated = migrate_v026(v026)
+    check("single pair wrapped into channels[0] (channel_id default)",
+          migrated["channels"][0]["channel_id"] == "default"
+          and "ipp_object" in migrated["channels"][0]
+          and "ipp_executor" in migrated["channels"][0])
+    check("top-level pair removed",
+          "ipp_object" not in migrated and "ipp_executor" not in migrated)
+    check("schema/version bumped to 0.2.8",
+          migrated["$schema"] == IPP_028_SCHEMA
+          and migrated["ipp_version"] == "0.2.8")
+    check("capability space preserved",
+          migrated["channels"][0]["ipp_executor"]["edge_capabilities"]
+          ["constraint_envelope"]["max_parallel_edges"] == 8)
+    check("migrated definition validates", validate_definition(migrated) == [])
+
+
 # ══════════════════════════════════════════════════════════════════════════════
+# 9. Graph context 𝒢 + topology resolution (I10) + re-wiring (I11)
+# ══════════════════════════════════════════════════════════════════════════════
+
+def test_graph_context_and_rewire():
+    print("\n[9] Graph context 𝒢, topology resolution (I10) & re-wiring (I11)")
+    g = ipp_api.graph_context()
+    check("𝒢 exposes registry 𝒩", "registry" in g and len(g["registry"]) >= 19)
+    check("𝒢 exposes candidate edges ℰ_cand",
+          "candidates" in g and len(g["candidates"]) >= 1)
+    check("𝒢 exposes supervisor intent 𝒫_sup",
+          "intent" in g and isinstance(g["intent"], dict))
+    check("𝒢 registry carries per-channel capability spaces (v0.2.8)",
+          all("capabilities" in v and "channels" in v
+              for v in g["registry"].values()))
+
+    # Every channel's τ* conforms to its K_τ (Theorem 7)
+    ok_all = True
+    for nid in ipp_api.list_nodes():
+        info = ipp_api.get_node_info(nid)
+        for cid in info.get("channels") or []:
+            chan_decl = next(
+                (c for c in info["definition"]["channels"]
+                 if c["channel_id"] == cid), None)
+            if chan_decl is None:
+                ok_all = False
+                continue
+            ks = chan_decl.get("ipp_executor", {}) \
+                .get("edge_capabilities", {})
+            max_p = (ks.get("constraint_envelope") or {}).get(
+                "max_parallel_edges", 1)
+            rt = ipp_api.get_registry().get_channel_executor(nid, cid) \
+                .realized_topology
+            if rt is None or len(rt.downstream) > max_p:
+                ok_all = False
+    check("all τ* conform to K_τ (X5/Theorem 7)", ok_all)
+
+    # Re-wiring (I11) — γ_Ξ ↝ Γ with a modified graph context; the file
+    # is never touched.
+    target = "chat_history.persistence"
+    file_before = json.loads((ROOT / "chat_history" / "ipp.json")
+                             .read_text(encoding="utf-8"))
+    new_g = {
+        "registry": {"platform.harness": {"node_class": "platform"},
+                     "ui.web": {"node_class": "ui"}},
+        "candidates": [{"source": "ui.web", "target": target}],
+        "intent": {"prefer_upstream": [], "prefer_downstream": [],
+                   "preferred_routing": "unicast"},
+    }
+    result = ipp_api.rewire(target, "", new_g)
+    check("rewire re-resolves τ* against 𝒢' (I11)",
+          "downstream" in result and result["node_id"] == target
+          and result["channel_id"] == "default",
+          str(result))
+    file_after = json.loads((ROOT / "chat_history" / "ipp.json")
+                            .read_text(encoding="utf-8"))
+    check("Json File never edited by re-wiring",
+          file_before == file_after)
+
+    # Resolution events are audited (Λ8)
+    records = ipp_api.audit_read(limit=20, node_id=target)
+    check("resolution events recorded in provenance (Λ8)",
+          any(r.get("operation") in ("resolve", "rewire")
+              for r in records))
+
+    # Restore the deployment wiring
+    ipp_api.auto_register(ROOT)
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# 9b. Harness supervision channel — declared internal edge (X8/X9)
+# ══════════════════════════════════════════════════════════════════════════════
+
+def test_harness_supervision():
+    print("\n[9b] platform.harness supervision channel (internal edge)")
+    reg = ipp_api.get_registry()
+    check("supervision channel constructed (|I| = 2n + 1)",
+          reg.has_node("platform.harness")
+          and "supervision" in reg.list_channels("platform.harness"))
+    sup_ex = reg.get_channel_executor("platform.harness", "supervision")
+    check("I^in of supervision wired (Step 6)",
+          len(sup_ex.realized_topology.internal_in) == 1
+          and sup_ex.realized_topology.internal_in[0]
+          ["from"]["channel_id"] == "default")
+
+    before = sup_ex.object.sigma["counters"]["invocations"]
+    r = ipp_api.execute("platform.harness", {"operation": "list_nodes"})
+    check("harness directive executes", r.ok)
+    check("internal edge dispatched (non_blocking, X8)",
+          len(r.routing.internal_targets) == 1
+          and r.routing.internal_targets[0]["to_channel_id"] == "supervision"
+          and r.routing.internal_targets[0]["mode"] == "non_blocking",
+          str(r.routing.internal_targets))
+    time.sleep(0.5)  # let the fire-and-forget thread land
+    after = sup_ex.object.sigma["counters"]["invocations"]
+    check("supervision channel processed the internal copy",
+          after == before + 1, f"{before} → {after}")
+    check("supervision state carries latest summary (Axiom O3)",
+          "latest_supervision" in
+          sup_ex.object.sigma.get("session_data", {}))
+    check("cross-channel state isolation (Axiom O5)",
+          "latest_supervision" not in
+          reg.get_executor("platform.harness").object.sigma
+          .get("session_data", {}))
+
+    # X9 — traversals recorded in BOTH logs
+    sup_recs = sup_ex.audit_log.read(50)
+    check("X9: target log records internal delivery",
+          any(r.get("internal_edges") for r in sup_recs))
+    def_recs = reg.get_executor("platform.harness").audit_log.read(50)
+    check("X9: source log records internal_dispatch traversal",
+          any(r.get("operation") == "internal_dispatch"
+              for r in def_recs))
+    ok, detail = sup_ex.audit_log.verify()
+    check("supervision audit chain verifies (X3)", ok, detail)
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+
+def copy_deep(value):
+    import copy
+    return copy.deepcopy(value)
+
 
 def main():
     print("=" * 70)
-    print(f"IPP v0.2.3 Platform Verification — {ipp.__version__}")
+    print(f"IPP v0.2.8 Platform Verification — {ipp.__version__}")
     print("=" * 70)
     test_json_validation()
+    test_internal_topology_rules()
+    test_json_strict_completeness()
     test_registration()
     test_construction()
     test_folder_executor_surfaces()
@@ -669,6 +1578,8 @@ def main():
     test_independence()
     test_subnode_execution()
     test_routing_topology()
+    test_multi_channel_pipeline()
+    test_internal_flow_control()
     test_knowledge_graph_execution()
     test_tools_execution()
     test_llms_execution()
@@ -680,8 +1591,14 @@ def main():
     test_guardrails()
     test_entrypoint_enforcement()
     test_hot_swap()
+    test_recall_channel_integrity()
+    test_channel_ops()
     test_audit()
     test_migration()
+    test_migration_v023()
+    test_migration_v026()
+    test_graph_context_and_rewire()
+    test_harness_supervision()
     print("\n" + "=" * 70)
     print(f"RESULT: {PASS} passed, {FAIL} failed")
     print("=" * 70)

@@ -310,6 +310,8 @@ class CodexEngine:
                         kind, data = next(stream)
                         if kind == "text":
                             yield ToolCallEvent(type="text", content=data)
+                        elif kind == "thinking":
+                            yield ToolCallEvent(type="thinking", content=data)
                         elif kind == "usage":
                             stream_usage = data
                 except StopIteration as e:

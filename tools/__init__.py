@@ -1,7 +1,7 @@
 # Licensed under the Apache License 2.0 (see LICENSE) and the Human
 # Continuity Supplemental AI Safety License (HCASL) v0.2 - see
 # HCASL_License_v0.2.txt. HCASL conditions all AI-related use of this software.
-# Tools package — IPP v0.2.3 public surface
+# Tools package — IPP v0.2.8 public surface
 #
 #   • Flat legacy tool functions → re-exported from tools.codex
 #   • Registry access functions   → merged into tools/ipp_executor.py

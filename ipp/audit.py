@@ -2,7 +2,7 @@
 # Continuity Supplemental AI Safety License (HCASL) v0.2 - see
 # HCASL_License_v0.2.txt. HCASL conditions all AI-related use of this software.
 """
-ipp/audit.py — IPP v0.2.3 Provenance / Audit Log (Λ8 → Ξ.ρ)
+ipp/audit.py — IPP v0.2.8 Provenance / Audit Log (Λ8 → Ξ_k.ρ)
 
 Implements the ``provenance`` section of ξ_decl (§7.5.2):
   • audit_level        — none | summary | full
@@ -12,6 +12,9 @@ Implements the ``provenance`` section of ξ_decl (§7.5.2):
 Invariant I6 (Audit Completeness): when audit_level is 'full', every
 invocation, policy check, and fallback event is recorded immutably.
 Axiom X3: hash(Record_n) = H(Record_n.data ∥ hash(Record_{n-1})).
+Axiom X9: internal-edge traversals are recorded in both the source and
+target executors' logs (edge id, timestamp, payload hash, flow-control
+mode, completion status) — v0.2.8 internal topology provenance.
 
 Immutability is achieved by:
   1. Append-only JSONL file (never rewritten).

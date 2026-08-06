@@ -1,7 +1,7 @@
 # Licensed under the Apache License 2.0 (see LICENSE) and the Human
 # Continuity Supplemental AI Safety License (HCASL) v0.2 - see
 # HCASL_License_v0.2.txt. HCASL conditions all AI-related use of this software.
-# Agents package — IPP v0.2.3 public surface
+# Agents package — IPP v0.2.8 public surface
 #
 #   • Router node (agents.acp): ipp.json + ipp_object.py + ipp_executor.py
 #   • Engine leaf nodes: agents/{claude,codex,copilot,grok}/ (own Ω + Ξ)

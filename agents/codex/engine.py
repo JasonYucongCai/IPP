@@ -156,6 +156,7 @@ class CodexEngine:
     COMPACT_THRESHOLD: int = 200_000  # Compact when <200K tokens remain
     MAX_CONTEXT: int = 1_000_000      # DeepSeek V4 1M context
     TRUNCATE_OLD_TOOL_CHARS: int = 300  # Truncate old tool results
+    CURRENT_ROUND_MAX_RESULT_CHARS: int = 20_000  # Full result for current round
 
     def __init__(self, model: str = None, tools: list = None):
         """
@@ -288,6 +289,8 @@ class CodexEngine:
                         kind, data = next(stream)
                         if kind == "text":
                             yield ToolCallEvent(type="text", content=data)
+                        elif kind == "thinking":
+                            yield ToolCallEvent(type="thinking", content=data)
                         elif kind == "usage":
                             stream_usage = data
                 except StopIteration as e:
@@ -363,8 +366,11 @@ class CodexEngine:
                         result = f"[ERROR] Tool execution failed: {e}"
                         logger.error(f"Tool {tool_name} failed: {e}")
 
-                    # Truncate for display
-                    display_result = result[:300] + ("..." if len(result) > 300 else "")
+                    # Cap for display — full result preserved up to the round cap
+                    display_result = (
+                        result[:self.CURRENT_ROUND_MAX_RESULT_CHARS]
+                        + ("..." if len(result) > self.CURRENT_ROUND_MAX_RESULT_CHARS else "")
+                    )
 
                     # Emit tool_result event
                     yield ToolCallEvent(
@@ -374,8 +380,11 @@ class CodexEngine:
                         timestamp=datetime.now(timezone.utc).isoformat()
                     )
 
-                    # Store result in conversation (truncated for context efficiency)
-                    stored_result = result[:500] + ("...[truncated]" if len(result) > 500 else "")
+                    # Store result in conversation (capped for context efficiency)
+                    stored_result = (
+                        result[:self.CURRENT_ROUND_MAX_RESULT_CHARS]
+                        + (f"...[truncated]" if len(result) > self.CURRENT_ROUND_MAX_RESULT_CHARS else "")
+                    )
                     self.messages.append({
                         "role": "tool",
                         "tool_call_id": tc.id,

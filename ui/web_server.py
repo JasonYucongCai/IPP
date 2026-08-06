@@ -157,7 +157,9 @@ def api_chat():
                 if event.type == "tool_call":
                     steps.append({"type": "tool_call", "tool": event.tool or "", "args": event.args or {}})
                 elif event.type == "tool_result":
-                    steps.append({"type": "tool_result", "content": str(event.content or "")[:500]})
+                    steps.append({"type": "tool_result", "content": str(event.content or "")})
+                elif event.type == "thinking":
+                    steps.append({"type": "thinking", "content": event.content or ""})
                 elif event.type == "text":
                     response_text += (event.content or "")
                 elif event.type == "usage" and hasattr(event, 'usage') and event.usage:
@@ -200,14 +202,16 @@ def api_chat_stream():
                     if event.type == "text":
                         sse_data["content"] = event.content or ""
                         response_text += (event.content or "")
+                    elif event.type == "thinking":
+                        sse_data["content"] = event.content or ""
                     elif event.type == "tool_call":
                         sse_data["tool"] = event.tool or ""
                         sse_data["args"] = event.args or {}
                         steps.append({"type": "tool_call", "tool": event.tool or "", "args": event.args or {}})
                     elif event.type == "tool_result":
                         sse_data["tool"] = event.tool or ""
-                        sse_data["content"] = str(event.content or "")[:500]
-                        steps.append({"type": "tool_result", "content": str(event.content or "")[:500]})
+                        sse_data["content"] = str(event.content or "")
+                        steps.append({"type": "tool_result", "content": str(event.content or "")})
                     elif event.type == "done":
                         sse_data["reply"] = response_text
                         sse_data["steps"] = steps
@@ -979,7 +983,7 @@ def api_ref_export():
 def start_web(host="127.0.0.1", port=5050, debug=False):
     """Start the Flask development server.
 
-    Boots the full IPP v0.2.3 topology first (platform.harness +
+    Boots the full IPP v0.2.8 topology first (platform.harness +
     every registered node) so all API routes dispatch through the
     guardrail envelope.
     """
@@ -987,10 +991,10 @@ def start_web(host="127.0.0.1", port=5050, debug=False):
         from ipp.api import auto_register, summary
         count = auto_register()
         s = summary()
-        print(f"[IPP v0.2.3] {s['total_nodes']} nodes registered "
+        print(f"[IPP v0.2.8] {s['total_nodes']} nodes registered "
               f"({count} json files), {s['constructed']} constructed")
     except Exception as e:  # pragma: no cover
-        print(f"[IPP v0.2.3] boot failed: {e}")
+        print(f"[IPP v0.2.8] boot failed: {e}")
     print(f"""
 +==================================================+
 |   Codex Local Web UI                              |

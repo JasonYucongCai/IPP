@@ -71,7 +71,7 @@ class Config:
 
     DEEPSEEK_MODEL: str = os.getenv("DEEPSEEK_MODEL", "deepseek-v4-flash")
 
-    DEEPSEEK_THINKING: str = os.getenv("DEEPSEEK_THINKING", "")
+    DEEPSEEK_THINKING: str = os.getenv("DEEPSEEK_THINKING", "low")
 
     AVAILABLE_MODELS = [
         {"id": "deepseek-v4-pro",   "name": "DeepSeek V4 Pro",
@@ -117,7 +117,7 @@ class Config:
 
     WORKSPACE_ROOT: Path = Path(__file__).resolve().parent
 
-    MAX_TOKENS: int = int(os.getenv("MAX_TOKENS", "4096"))
+    MAX_TOKENS: int = int(os.getenv("MAX_TOKENS", "8192"))
 
     TEMPERATURE: float = float(os.getenv("TEMPERATURE", "0.3"))
 

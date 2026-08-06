@@ -1,0 +1,20 @@
+{
+  "upstream": [
+    "platform.harness"
+  ],
+  "downstream": [
+    "agents.acp",
+    "tools.mcp"
+  ],
+  "routing_rules": {
+    "dispatch": "unicast"
+  },
+  "edge_constraints": {
+    "max_parallel_edges": 2,
+    "acknowledgment": "optional",
+    "backpressure_modes": [
+      "buffer"
+    ],
+    "resolution_policy": "constructor_resolved"
+  }
+}

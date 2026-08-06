@@ -47,7 +47,7 @@ from CLI.cli import interactive_mode, run_one_shot, print_banner, help_text
 
 
 # ══════════════════════════════════════════════════════════════════════════════
-# IPP v0.2.2 boot — every run boots the full IPP topology (Constructor + Executors)
+# IPP v0.2.8 boot — every run boots the full IPP topology (Constructor + Executors)
 # ══════════════════════════════════════════════════════════════════════════════
 
 def _boot_ipp() -> dict:
@@ -78,7 +78,7 @@ def main():
     """
     args = sys.argv[1:]
 
-    # IPP v0.2.2: mandatory platform bootstrap before any mode
+    # IPP v0.2.8: mandatory platform bootstrap before any mode
     ipp_status = _boot_ipp()
 
     # Case 1: No arguments → interactive CLI mode
@@ -107,7 +107,7 @@ def main():
         if Config.validate():
             print("\n⚙️  Codex Local Configuration:")
             Config.display()
-        print("\n🧬 IPP v0.2.2 platform:")
+        print("\n🧬 IPP v0.2.8 platform:")
         print(f"  Nodes registered : {ipp_status['registered']} / {ipp_status['total']}")
         print(f"  Executors built  : {ipp_status['constructed']}")
         print(f"  Audit chain      : {'OK' if ipp_status['audit'] else 'BROKEN'}")

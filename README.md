@@ -96,21 +96,31 @@ The **EngineRegistry** (`agents/registry.py`) and **ToolRegistry** (`tools/api.p
 
 ---
 
-## 🧬 IPP v0.2.2 — Declare Statically, Enforce Dynamically
+## 🧬 IPP v0.2.8 — Declare Channels; Wire Internally; Construct Actualities; Enforce at the Edge
 
-This platform is a full realization of **IPP v0.2.2** (see `IPP_v0.2.2_Definition.md` §6 and `IPP_v0.2.2_Platform.md`). Every component is defined by an **IPP Json File** and executed by an **IPP Executor** built from a **Constructor Declaration**:
+This platform is a full realization of **IPP v0.2.8** (see `IPP_v0.2.8_Specification.md`). Every component is defined by an **IPP Json File** (`F`) — declaring `n ≥ 1` independent **channels** and an optional **internal topology** — and realized by the runtime peer set **Γ, Ω₁..Ωₙ, Ξ₁..Ξₙ** (|I| = 2n + 1 pairwise-independent peers):
 
 ```
-  IPP Json File ──► IPP Constructor ──► IPP Executor
-  (18 declarative     (Runtime             (Runtime
-   files: ipp_object   Preparer)            Enforcer)
-   + constructor                          • integrity checks
-   declaration)                            • policy guardrails
-                                           • provenance audit
-                                           • error/fallback
+  F × 𝒢 ──► Γ (Constructor) ──► ({ (Ω_k, Ξ_k[τ*_k]) | k = 1..n }, E_int)
+  (19 declarative   (Graph context:     (n channel peers per node:
+   files: channels  registry 𝒩,          Ω_k — channel process (core)
+   array — each a   candidates ℰ_cand,   Ξ_k — the per-channel enforcer:
+   complete pair,   supervisor 𝒫_sup)      • integrity checks ι
+   K_τ per channel,                        • policy guardrails π
+   NO concrete                             • provenance audit ρ
+   external wiring)                        • error/fallback ε
+                                           • BUILT-IN topology τ*_k
+                                             (external + internal I^out/I^in)
+                                           Internal edges (blocking /
+                                           non_blocking / callback, X8)
+                                           wired by Γ at Step 6)
 ```
 
-### The 18 IPP Json Files
+**v0.2.8 multi-channel architecture:** a single Json File declares multiple heterogeneous information flows — each channel is a complete (object, executor) pair with its own ports, guardrails, capability space and audit log (Invariants I12–I14). Channels may be **directionally connected** by declared internal edges (`F.internal_topology`) with flow-control modes `blocking` / `non_blocking` / `callback` (Axiom X8) — the internal topology is a port-level DAG (I15) that carries payloads, never state (I17). `platform.harness` is the platform's first multi-channel node: its `supervision` channel is fed by an internal edge from `default` (X9 provenance records every traversal in both logs).
+
+**v0.2.8 topology decoupling:** the Json File declares per-channel *edge capability spaces* (K_τ) — which external connections are possible — and never the concrete wiring (Invariant I9). The realized topology τ* = (U*, D*, R*, C*, I^out, I^in) is resolved by Γ against the live graph context 𝒢 at construction time (I10), wired internally at Step 6, built into each Ξ_k, enforced at dispatch (Axiom X5), and mutable only through recall — external re-wiring and internal re-spec — **the file is stable while the graph is fluid** (I11). Migrated nodes preserve their previous wiring as runtime topology state (`.ipp_topology.json`), never in F.
+
+### The 19 IPP Json Files
 
 | Node | File | Node | File |
 |------|------|------|------|
@@ -143,7 +153,7 @@ result = kg_execute({"operation": "add_node",
 print(result.output, result.record.status)   # {'node': {...}} success
 ```
 
-Every call passes through the **guardrail envelope** — pre-execution integrity/policy checks, core process, post-execution checksum + hash-chained audit record. Sub-component nodes (`agents.claude`, `llms.deepseek`, …) are executable via delegating handlers pinned to their folder executor. The Supervisor can re-invoke the Constructor with a modified declaration for **recursive self-improvement** (`hot_swap`). See `IPP_v0.2.2_Platform.md` for the full mapping and `tests/test_ipp_platform.py` for 154 verified assertions.
+Every call passes through the **guardrail envelope** — pre-execution integrity/policy checks, core process, post-execution checksum + hash-chained audit record — on the channel's own Ξ_k. Sub-component nodes (`agents.claude`, `llms.deepseek`, …) are executable via delegating handlers pinned to their folder executor. The Supervisor can re-invoke the Constructor with a modified declaration for **recursive self-improvement** (`hot_swap`), re-wire any channel against a new graph context (`rewire`), hot-add / remove channels (`add_channel`, `remove_channel`), and atomically re-specify internal edges (`recall_internal`) — all without touching the Json File. See `IPP_v0.2.8_Specification.md` and `tests/test_ipp_platform.py` for the verified assertions (475 checks).
 
 ---
 
@@ -168,19 +178,25 @@ Every call passes through the **guardrail envelope** — pre-execution integrity
 codex.py              Main entry point — run this file!
 config.py             Centralized configuration (loads LLMs/.env)
 requirements.txt      Python dependencies
-ipp.json              IPP v0.2.2 — platform.harness (Supervisor) declaration
+ipp.json              IPP v0.2.8 — platform.harness (Supervisor) declaration
+                     (2 channels: default + supervision, internal edge)
 
-ipp/                  IPP v0.2.2 runtime core (shared)
-  api.py              Public IPP API: auto_register, execute, hot_swap, audit
-  constructor.py      IPP Constructor (Runtime Preparer) + atomic hot-swap
-  executor.py         IPP Executor (Runtime Enforcer) — guardrail envelope
-  schema.py           Formal v0.2.2 JSON schema + validator + loader
-  datatypes.py        Port, ExecutionContext, ExecutionRecord, ...
-  audit.py            Hash-chained provenance log (invariant I5)
-  registry.py         Decentralized node registry
+ipp/                  IPP v0.2.8 runtime core (shared)
+  api.py              Public IPP API: auto_register, execute(_channel), hot_swap,
+                      add/remove_channel, recall_internal, rewire, audit
+  constructor.py      IPP Constructor (agent) — 7-step protocol, per-channel
+                      topology resolution + internal wiring + recall
+  executor.py         IPP Executor — guardrail envelope + built-in τ*_k
+                      (external + internal I^out/I^in, flow control X8)
+  schema.py           Formal v0.2.8 JSON schema + validator + loader
+                      (channels array, internal_topology rules R1–R4)
+  datatypes.py        Port, ExecutionContext, ExecutionRecord, K_τ, τ*,
+                      ChannelDeclaration, InternalEdge/InternalTopology ...
+  audit.py            Hash-chained provenance log (Axiom X3 / X9 / I6)
+  registry.py         Decentralized registry + graph context 𝒢
 
 agents/               Agent architectures (4 engines) + IPP executor
-  ipp.json            IPP v0.2.2 — agents.acp (ACP) declaration
+  ipp.json            IPP v0.2.8 — agents.acp (ACP) declaration
   ipp_executor.py     Per-folder IPP Executor (list/resolve/chat/...)
   api.py              Unified engine interface
   registry.py         EngineRegistry — dynamic discovery
@@ -345,7 +361,7 @@ python codex.py
 # One-shot task
 python codex.py run "list all Python files and summarize what they do"
 
-# Verify the IPP v0.2.2 realization (154 assertions)
+# Verify the IPP v0.2.6 realization (354 assertions)
 python tests/test_ipp_platform.py
 ```
 
@@ -519,7 +535,7 @@ Slash commands in interactive mode:
 
 ```
 ┌─────────────────────────────────────────────────────────────────────┐
-│                     UNIFIED IPP v0.2.2 LAYER                        │
+│                     UNIFIED IPP v0.2.6 LAYER                        │
 │  (ipp/api.py · per-folder ipp_executor.py · 18 ipp.json files)     │
 │  Constructor ──► Executor ──► guardrail envelope ──► audit chain   │
 └──────┬──────────┬──────────┬──────────┬──────────┬──────────┬──────┘

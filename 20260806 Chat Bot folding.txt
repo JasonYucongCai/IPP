@@ -1,0 +1,18 @@
+first the agetn's answer truncated, it should output much more text
+
+also, by foldable I meant not only the tool calls be foldable, but the etire process starting from the thinking, the tool usage, etc all to be foldable, like that of the chatgpt copilot, and then also output the final message normally. 
+
+chat: review the website
+agent: 
+--------------------------------------------------------------- (and this entire process should be foldable)
+thinking ...(foldable)
+message.....
+tools ..... (foldable)
+message ....
+thinking ...(foldable)
+---------------------------------------------------------------
+final answer 
+---------------------------------------------------------------
+
+
+think carefully this is a comprehansive fix and adjustment 

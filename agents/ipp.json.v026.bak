@@ -1,0 +1,199 @@
+{
+  "$schema": "https://ipp-spec.org/v0.2.6/schema.json",
+  "ipp_version": "0.2.6",
+  "license": "Apache-2.0 + HCASL v0.2 (see HCASL_License_v0.2.txt)",
+  "node_id": "agents.acp",
+  "ipp_object": {
+    "input": {
+      "core_flow": {
+        "payload": {
+          "type": "object",
+          "description": "Agent directive: {operation, data}. operation ∈ {list_engines, engine_info, resolve, chat, chat_stream, reset, switch_mode, list_tools, default_engine}. data carries {engine_id, mode, preset, message, session_id, model, workspace_root}."
+        },
+        "metadata": {
+          "content_type": "application/json",
+          "encoding": "utf-8"
+        },
+        "control_status": {
+          "type": "object",
+          "description": "ACP coordination state: engine_id, mode (ask|edit|agent|plan), preset, session_id."
+        }
+      },
+      "accommodation": {
+        "routing_addressing": {
+          "source": "platform.harness | cli | ui.web | mcp.client",
+          "destination": "agents.acp",
+          "protocol": "acp/1.0 over ipp/0.2.3"
+        },
+        "policies_qos": {
+          "security_clearance": "internal",
+          "max_latency_ms": 30000
+        }
+      },
+      "template": {
+        "schema": {
+          "type": "object",
+          "required": [
+            "operation"
+          ],
+          "properties": {
+            "operation": {
+              "type": "string"
+            },
+            "data": {
+              "type": "object"
+            }
+          }
+        }
+      }
+    },
+    "process": {
+      "type": "agent_communication",
+      "description": "The ACP (Agent Communication Protocol) layer: discovers engines from the EngineRegistry, resolves engine_id + mode + preset into a concrete engine instance, and dispatches chat turns. Agents are IPPs: task + tools in, completed result out. Enables agents calling other agents (ACP bridge).",
+      "implementation": "agents.ipp_executor"
+    },
+    "output": {
+      "core_flow": {
+        "payload": {
+          "type": "object",
+          "description": "Agent result: {engines: [...], engine_info, response, mode, preset}."
+        },
+        "metadata": {
+          "content_type": "application/json",
+          "encoding": "utf-8"
+        },
+        "control_status": {
+          "type": "object",
+          "description": "Post-turn coordination state: engine_id, tool_count, completion status."
+        }
+      },
+      "accommodation": {
+        "routing_addressing": {
+          "source": "agents.acp",
+          "destination": "platform.harness | cli | ui.web | any-ipp-node",
+          "protocol": "acp/1.0 over ipp/0.2.3"
+        },
+        "policies_qos": {
+          "security_clearance": "internal",
+          "audit_level": "full"
+        }
+      },
+      "template": {
+        "schema": {
+          "type": "object",
+          "properties": {
+            "response": {
+              "type": "string"
+            },
+            "engines": {
+              "type": "array"
+            }
+          }
+        }
+      }
+    }
+  },
+  "ipp_executor": {
+    "integrity": {
+      "checksum_algorithm": "sha256",
+      "signature_required": false,
+      "verification_endpoint": null,
+      "payload_validation_schema": {
+        "type": "object",
+        "required": [
+          "operation"
+        ],
+        "properties": {
+          "operation": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "policy": {
+      "max_cost_per_call_usd": 0.0,
+      "max_latency_ms": 30000,
+      "rate_limit_rps": 20,
+      "security_clearance": "internal",
+      "retry_policy": {
+        "max_retries": 1,
+        "backoff_strategy": "exponential"
+      }
+    },
+    "provenance": {
+      "audit_level": "full",
+      "log_endpoint": ".ipp_audit/agents.acp.jsonl",
+      "chain_of_custody": true
+    },
+    "error_handling": {
+      "fallback_nodes": [
+        "platform.harness"
+      ],
+      "circuit_breaker": {
+        "failure_threshold": 5,
+        "recovery_timeout_ms": 30000
+      },
+      "escalation_policy": {
+        "max_escalation_depth": 1,
+        "escalation_delay_ms": 0
+      }
+    },
+    "edge_capabilities": {
+      "upstream_compatible": [
+        {
+          "node_class": "platform",
+          "output_logical_type": "any",
+          "edge_count_range": {
+            "min": 0,
+            "max": 4
+          },
+          "compatibility": "exact"
+        },
+        {
+          "node_class": "mcp",
+          "output_logical_type": "any",
+          "edge_count_range": {
+            "min": 0,
+            "max": 4
+          },
+          "compatibility": "exact"
+        },
+        {
+          "node_class": "ui",
+          "output_logical_type": "any",
+          "edge_count_range": {
+            "min": 0,
+            "max": 4
+          },
+          "compatibility": "exact"
+        }
+      ],
+      "downstream_compatible": [
+        {
+          "node_class": "agents",
+          "output_logical_type": "any",
+          "edge_count_range": {
+            "min": 0,
+            "max": 16
+          },
+          "compatibility": "exact"
+        }
+      ],
+      "routing_modes": [
+        "unicast",
+        "multicast",
+        "broadcast",
+        "anycast"
+      ],
+      "constraint_envelope": {
+        "max_parallel_edges": 4,
+        "acknowledgment": "optional",
+        "backpressure_modes": [
+          "buffer"
+        ],
+        "resolution_policy": "constructor_resolved"
+      }
+    }
+  },
+  "": "https://ipp-spec.org/v0.2.3/schema.json"
+}

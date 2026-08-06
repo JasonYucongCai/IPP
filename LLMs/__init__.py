@@ -1,7 +1,7 @@
 # Licensed under the Apache License 2.0 (see LICENSE) and the Human
 # Continuity Supplemental AI Safety License (HCASL) v0.2 - see
 # HCASL_License_v0.2.txt. HCASL conditions all AI-related use of this software.
-# LLMs package — IPP v0.2.3 public surface
+# LLMs package — IPP v0.2.8 public surface
 #
 # The provider classes remain in their implementation modules; the
 # public surface (router facade + IPPProvider) lives in ipp_executor.py.

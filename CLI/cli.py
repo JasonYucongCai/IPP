@@ -67,7 +67,7 @@ def help_text():
   /schedule add <name> <minutes> <description>
   /schedule remove <name>
   /schedule start   Start background scheduler
-  /ipp nodes        List all IPP v0.2.2 nodes (guardrail-enforced)
+  /ipp nodes        List all IPP v0.2.8 nodes (guardrail-enforced)
   /ipp execute <node_id> <json>   Execute a node via its Executor
   /ipp verify       Verify the audit hash chain (invariant I5)
   /quit          Exit
@@ -78,7 +78,7 @@ def help_text():
 
 
 # ══════════════════════════════════════════════════════════════════════════════
-# IPP v0.2.2 CLI surface — the terminal as an IPP client
+# IPP v0.2.8 CLI surface — the terminal as an IPP client
 # ══════════════════════════════════════════════════════════════════════════════
 
 def ipp_command(args: str, rest: str) -> None:
@@ -94,12 +94,15 @@ def ipp_command(args: str, rest: str) -> None:
 
     if sub == "nodes":
         s = summary()
-        print(f"\n🧬 IPP v0.2.2 nodes: {s['total_nodes']} registered, "
+        print(f"\n🧬 IPP v0.2.8 nodes: {s['total_nodes']} registered, "
+              f"{s['total_channels']} channels, "
               f"{s['constructed']} constructed")
         for node_id in list_nodes():
             info = get_node_info(node_id)
-            built = "✅" if info["constructed"] else "▫️"
-            print(f"  {built} {node_id}  ({info['json_path']})")
+            built = "✅" if info.get("object") else "▫️"
+            chans = ",".join(info.get("channels") or ["default"])
+            print(f"  {built} {node_id}  ({info['folder']} · "
+                  f"channels: {chans})")
 
     elif sub == "execute":
         parts = rest.split(maxsplit=1)
@@ -125,8 +128,8 @@ def ipp_command(args: str, rest: str) -> None:
         print(f"   output_sha : {result.record.output_checksum[:16]}...")
         print(f"   duration   : {result.record.duration_ms:.2f} ms")
         print(f"   record     : {result.record.record_hash[:16]}...")
-        if result.policy.rejected_reason:
-            print(f"   rejected   : {result.policy.rejected_reason}")
+        if result.policy.error_code:
+            print(f"   rejected   : {result.policy.error_code}")
         print(f"   output     : {str(result.output)[:300]}")
 
     elif sub == "verify":
@@ -138,7 +141,7 @@ def ipp_command(args: str, rest: str) -> None:
 
     elif sub == "summary":
         s = summary()
-        print(f"\n🧬 IPP v0.2.2 summary: {s['total_nodes']} nodes, "
+        print(f"\n🧬 IPP v0.2.8 summary: {s['total_nodes']} nodes, "
               f"{s['constructed']} constructed")
 
     else:

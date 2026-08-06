@@ -1,143 +1,203 @@
 {
-  "$schema": "https://ipp-spec.org/v0.2.3/schema.json",
-  "ipp_version": "0.2.3",
+  "$schema": "https://ipp-spec.org/v0.2.8/schema.json",
+  "ipp_version": "0.2.8",
   "license": "Apache-2.0 + HCASL v0.2 (see HCASL_License_v0.2.txt)",
   "node_id": "chat_history.persistence",
-
-  "ipp_object": {
-    "input": {
-      "core_flow": {
-        "payload": {
-          "type": "object",
-          "description": "Persistence directive: {operation, data}. operation ∈ {create_project, list_projects, get_project, delete_project, create_task, update_task, delete_task, list_tasks, scheduler_add, scheduler_remove, scheduler_list, scheduler_start, scheduler_stop, context_info, session_state, reset}. data carries {entity, project_id, task_id, name, title, description, updates}."
+  "channels": [
+    {
+      "channel_id": "default",
+      "ipp_object": {
+        "input": {
+          "core_flow": {
+            "payload": {
+              "type": "object",
+              "description": "Persistence directive: {operation, data}. operation ∈ {create_project, list_projects, get_project, delete_project, create_task, update_task, delete_task, list_tasks, scheduler_add, scheduler_remove, scheduler_list, scheduler_start, scheduler_stop, context_info, session_state, reset}. data carries {entity, project_id, task_id, name, title, description, updates}."
+            },
+            "metadata": {
+              "content_type": "application/json",
+              "encoding": "utf-8"
+            },
+            "control_status": {
+              "type": "object",
+              "description": "Persistence coordination state: entity, operation type."
+            }
+          },
+          "accommodation": {
+            "routing_addressing": {
+              "source": "platform.harness | agents.acp | any-ipp-node",
+              "destination": "chat_history.persistence",
+              "protocol": "persistence/1.0 over ipp/0.2.8"
+            },
+            "policies_qos": {
+              "security_clearance": "internal",
+              "max_latency_ms": 30000
+            }
+          },
+          "template": {
+            "schema": {
+              "type": "object",
+              "required": [
+                "operation"
+              ],
+              "properties": {
+                "operation": {
+                  "type": "string"
+                },
+                "data": {
+                  "type": "object"
+                }
+              }
+            }
+          }
         },
-        "metadata": {
-          "content_type": "application/json",
-          "encoding": "utf-8"
+        "process": {
+          "type": "persistence",
+          "description": "The persistence layer: project/task management (ProjectManager), scheduled task execution (TaskScheduler), and conversation context management (ContextManager) — durable chat history and session state for the whole platform.",
+          "implementation": "chat_history.ipp_executor"
         },
-        "control_status": {
-          "type": "object",
-          "description": "Persistence coordination state: entity, operation type."
-        }
-      },
-      "accommodation": {
-        "routing_addressing": {
-          "source": "platform.harness | agents.acp | any-ipp-node",
-          "destination": "chat_history.persistence",
-          "protocol": "persistence/1.0 over ipp/0.2.3"
-        },
-        "policies_qos": {
-          "security_clearance": "internal",
-          "max_latency_ms": 30000
-        }
-      },
-      "template": {
-        "schema": {
-          "type": "object",
-          "required": ["operation"],
-          "properties": {
-            "operation": { "type": "string" },
-            "data": { "type": "object" }
+        "output": {
+          "core_flow": {
+            "payload": {
+              "type": "object",
+              "description": "Persistence result: {project, projects, task, tasks, deleted, jobs, running, session}."
+            },
+            "metadata": {
+              "content_type": "application/json",
+              "encoding": "utf-8"
+            },
+            "control_status": {
+              "type": "object",
+              "description": "Post-call coordination state: entity, operation status."
+            }
+          },
+          "accommodation": {
+            "routing_addressing": {
+              "source": "chat_history.persistence",
+              "destination": "platform.harness | agents.acp | any-ipp-node",
+              "protocol": "persistence/1.0 over ipp/0.2.8"
+            },
+            "policies_qos": {
+              "security_clearance": "internal",
+              "audit_level": "full"
+            }
+          },
+          "template": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "projects": {
+                  "type": "array"
+                },
+                "project": {
+                  "type": "object"
+                }
+              }
+            }
           }
         }
-      }
-    },
-
-    "process": {
-      "type": "persistence",
-      "description": "The persistence layer: project/task management (ProjectManager), scheduled task execution (TaskScheduler), and conversation context management (ContextManager) — durable chat history and session state for the whole platform.",
-      "implementation": "chat_history.ipp_executor"
-    },
-
-    "output": {
-      "core_flow": {
-        "payload": {
-          "type": "object",
-          "description": "Persistence result: {project, projects, task, tasks, deleted, jobs, running, session}."
-        },
-        "metadata": {
-          "content_type": "application/json",
-          "encoding": "utf-8"
-        },
-        "control_status": {
-          "type": "object",
-          "description": "Post-call coordination state: entity, operation status."
-        }
       },
-      "accommodation": {
-        "routing_addressing": {
-          "source": "chat_history.persistence",
-          "destination": "platform.harness | agents.acp | any-ipp-node",
-          "protocol": "persistence/1.0 over ipp/0.2.3"
+      "ipp_executor": {
+        "integrity": {
+          "checksum_algorithm": "sha256",
+          "signature_required": false,
+          "verification_endpoint": null,
+          "payload_validation_schema": {
+            "type": "object",
+            "required": [
+              "operation"
+            ],
+            "properties": {
+              "operation": {
+                "type": "string"
+              }
+            }
+          }
         },
-        "policies_qos": {
+        "policy": {
+          "max_cost_per_call_usd": 0.0,
+          "max_latency_ms": 30000,
+          "rate_limit_rps": 100,
           "security_clearance": "internal",
-          "audit_level": "full"
-        }
-      },
-      "template": {
-        "schema": {
-          "type": "object",
-          "properties": {
-            "projects": { "type": "array" },
-            "project": { "type": "object" }
+          "retry_policy": {
+            "max_retries": 1,
+            "backoff_strategy": "exponential"
+          }
+        },
+        "provenance": {
+          "audit_level": "full",
+          "log_endpoint": ".ipp_audit/chat_history.persistence.jsonl",
+          "chain_of_custody": true
+        },
+        "error_handling": {
+          "fallback_nodes": [
+            "platform.harness"
+          ],
+          "circuit_breaker": {
+            "failure_threshold": 5,
+            "recovery_timeout_ms": 30000
+          },
+          "escalation_policy": {
+            "max_escalation_depth": 1,
+            "escalation_delay_ms": 0
+          }
+        },
+        "edge_capabilities": {
+          "upstream_compatible": [
+            {
+              "node_class": "agents",
+              "output_logical_type": "any",
+              "edge_count_range": {
+                "min": 0,
+                "max": 16
+              },
+              "compatibility": "exact"
+            },
+            {
+              "node_class": "platform",
+              "output_logical_type": "any",
+              "edge_count_range": {
+                "min": 0,
+                "max": 4
+              },
+              "compatibility": "exact"
+            },
+            {
+              "node_class": "ui",
+              "output_logical_type": "any",
+              "edge_count_range": {
+                "min": 0,
+                "max": 4
+              },
+              "compatibility": "exact"
+            }
+          ],
+          "downstream_compatible": [
+            {
+              "node_class": "any",
+              "output_logical_type": "any",
+              "edge_count_range": {
+                "min": 0,
+                "max": 16
+              },
+              "compatibility": "any"
+            }
+          ],
+          "routing_modes": [
+            "unicast",
+            "multicast",
+            "broadcast",
+            "anycast"
+          ],
+          "constraint_envelope": {
+            "max_parallel_edges": 1,
+            "acknowledgment": "optional",
+            "backpressure_modes": [
+              "buffer"
+            ],
+            "resolution_policy": "constructor_resolved"
           }
         }
       }
     }
-  },
-
-  "ipp_executor": {
-    "integrity": {
-      "checksum_algorithm": "sha256",
-      "signature_required": false,
-      "verification_endpoint": null,
-      "payload_validation_schema": {
-        "type": "object",
-        "required": ["operation"],
-        "properties": {
-          "operation": { "type": "string" }
-        }
-      }
-    },
-    "policy": {
-      "max_cost_per_call_usd": 0.0,
-      "max_latency_ms": 30000,
-      "rate_limit_rps": 100,
-      "security_clearance": "internal",
-      "retry_policy": {
-        "max_retries": 1,
-        "backoff_strategy": "exponential"
-      }
-    },
-    "provenance": {
-      "audit_level": "full",
-      "log_endpoint": ".ipp_audit/chat_history.persistence.jsonl",
-      "chain_of_custody": true
-    },
-    "error_handling": {
-      "fallback_nodes": ["platform.harness"],
-      "circuit_breaker": {
-        "failure_threshold": 5,
-        "recovery_timeout_ms": 30000
-      },
-      "escalation_policy": {
-        "max_escalation_depth": 1,
-        "escalation_delay_ms": 0
-      }
-    },
-    "edge_topology": {
-      "upstream": ["platform.harness", "agents.acp"],
-      "downstream": [],
-      "routing_rules": {
-        "dispatch": "unicast",
-        "description": "R: Output × Context → P(D). Leaf store node — no downstream dispatch."
-      },
-      "edge_constraints": {
-        "max_parallel_edges": 1,
-        "require_acknowledgment": false,
-        "backpressure_policy": "drop"
-      }
-    }
-  }
+  ]
 }

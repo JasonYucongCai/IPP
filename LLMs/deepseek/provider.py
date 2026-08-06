@@ -98,6 +98,7 @@ class DeepSeekProvider:
 
         Yields:
             ("text", str)        — content delta as it arrives
+            ("thinking", str)    — reasoning_content delta (chain-of-thought) as it arrives
             ("tool_delta", ...)  — internal use (tool call accumulation)
             ("usage", int)       — total_tokens usage (on final chunk)
 
@@ -122,9 +123,12 @@ class DeepSeekProvider:
         if tools:
             api_kwargs["tools"] = tools
 
-        if "flash" in self.model:
-            api_kwargs["extra_body"] = {"thinking": {"type": "disabled"}}
-        elif "v4-pro" in self.model and Config.DEEPSEEK_THINKING:
+        # Thinking/reasoning mode: enabled for ANY model (flash included) when
+        # DEEPSEEK_THINKING is configured. Flash is non-thinking by default;
+        # setting the effort (low/medium/high) turns on chain-of-thought,
+        # which arrives via delta.reasoning_content and is forwarded as
+        # ("thinking", ...) events for the foldable UI.
+        if Config.DEEPSEEK_THINKING:
             api_kwargs["extra_body"] = {
                 "thinking": {"type": "enabled"},
                 "reasoning_effort": Config.DEEPSEEK_THINKING,
@@ -135,6 +139,7 @@ class DeepSeekProvider:
         response = self._client.chat.completions.create(**api_kwargs)
 
         collected_content: str = ""
+        collected_reasoning: str = ""
         collected_tool_calls: list[dict] = []
         usage_total: int = 0
 
@@ -142,6 +147,16 @@ class DeepSeekProvider:
             if chunk.choices and len(chunk.choices) > 0:
                 delta = chunk.choices[0].delta
                 if delta:
+                    # Chain-of-thought (reasoning models): streamed separately
+                    # from content. Forwarded as ("thinking", ...) events so
+                    # the UI can render a foldable thinking section.
+                    reasoning = getattr(delta, "reasoning_content", None)
+                    if reasoning is None:
+                        _extra = getattr(delta, "model_extra", None) or {}
+                        reasoning = _extra.get("reasoning_content")
+                    if reasoning:
+                        collected_reasoning += reasoning
+                        yield ("thinking", reasoning)
                     if delta.content:
                         collected_content += delta.content
                         yield ("text", delta.content)

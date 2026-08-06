@@ -2,26 +2,43 @@
 # Continuity Supplemental AI Safety License (HCASL) v0.2 - see
 # HCASL_License_v0.2.txt. HCASL conditions all AI-related use of this software.
 """
-ipp/datatypes.py — IPP v0.2.3 Core Type System
+ipp/datatypes.py — IPP v0.2.8 Core Type System
 
-Formal datatypes for the Information Processing Protocol v0.2.3
-(§7.2–§7.6 of the specification).
+Formal datatypes for the Information Processing Protocol v0.2.8
+(§2–§9 of the specification).
 
-The protocol partitions into two orthogonal constituents (§7.1.1):
+The protocol partitions into two orthogonal constituents (§1.1):
 
     F — IPP Json File   (declarative, static)   — one per node
-    I — IPP Interface   (procedural, runtime)   — the peer triple
-        I = { Γ (Constructor), Ω (Object), Ξ (Executor) }
+    I — IPP Interface   (procedural, runtime)   — the runtime peer set
+        I = { Γ (Constructor), Ω_1..Ω_n (Objects), Ξ_1..Ξ_n (Executors) }
+        — |I| = 2n + 1 peers, pairwise independent (Theorems 1a–1d, 2)
 
 The declarative side is mirrored by the ``IPPDefinition`` family of
 dataclasses; the procedural side is mirrored by ``ExecutionContext``,
 ``ExecutionRecord``, ``GuardReport``, ``PolicyReport``,
 ``RoutingDecision`` and ``ExecutionResult``.
 
-Layer-to-Port mapping (§7.2.3, Theorem 3):
+v0.2.8 multi-channel architecture (§1.2, §2.1): F declares an array of
+``channels``, each a complete (ipp_object, ipp_executor) pair with a
+unique ``channel_id``. An optional ``internal_topology`` declares
+directionally connected internal edges between channels (§1.3, §2.5)
+with flow-control modes blocking / non_blocking / callback (X8).
+
+v0.2.8 topology decoupling (§1.4, §2.3, §7): the Json File declares the
+*edge capability space* ``K_τ`` per channel (possible edges only —
+Invariant I9); the concrete realized topology ``τ*`` is a constructed
+runtime artifact of Ξ, resolved by Γ against the graph context 𝒢 at
+construction time (§3.3, §8.2 Step 5) and mutable only through recall
+(§6.3, I11). Internal edges are declarative — part of the node's design
+(Theorem 6) — and wired into each executor by Γ at Step 6.
+
+Layer-to-Port mapping (§7.1, Theorem 3):
     Λ_Ω = {Λ1..Λ4, Λ6}  → Port (core_flow / accommodation / template)
     Λ_Ξ = {Λ5, Λ7..Λ10} → IPPExecutorDeclaration (integrity / policy /
-                           provenance / error_handling / edge_topology)
+                           provenance / error_handling / edge_capabilities)
+    Λ10 internal half   → internal_topology.edges (declared in F),
+                          realized as I^out_k / I^in_k in each Ξ_k's τ*
 """
 
 from __future__ import annotations
@@ -34,13 +51,19 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any, Optional
 
-IPP_VERSION = "0.2.3"
-IPP_SCHEMA_URI = "https://ipp-spec.org/v0.2.3/schema.json"
+IPP_VERSION = "0.2.8"
+IPP_SCHEMA_URI = "https://ipp-spec.org/v0.2.8/schema.json"
 
 CHECKSUM_ALGORITHMS = ("sha256", "sha512", "blake3")
 AUDIT_LEVELS = ("none", "summary", "full")
-BACKPRESSURE_POLICIES = ("drop", "buffer", "block")
+ROUTING_MODES = ("unicast", "multicast", "broadcast", "anycast", "reduce")
+COMPATIBILITY_MODES = ("exact", "convertible", "any")
+ACKNOWLEDGMENT_MODES = ("optional", "required", "unsupported")
+BACKPRESSURE_MODES = ("drop", "buffer", "block")
+RESOLUTION_POLICIES = ("constructor_resolved", "supervisor_guided", "open")
 BACKOFF_STRATEGIES = ("constant", "exponential", "jitter")
+FLOW_MODES = ("blocking", "non_blocking", "callback")   # Definition 18
+PORT_NAMES = ("input", "output")
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -328,72 +351,211 @@ class ErrorHandlingSpec:
 
 
 @dataclass
-class EdgeConstraints:
-    """τ.C — edge constraints (Definition 7, §7.5.3)."""
+class EdgeCountRange:
+    """Edge-count range [min, max] carried by an edge class (§2.3)."""
 
-    max_parallel_edges: int = 1
-    require_acknowledgment: bool = False
-    backpressure_policy: str = "drop"
+    min: int = 0
+    max: int = 16
 
     def to_dict(self) -> dict[str, Any]:
-        return {"max_parallel_edges": self.max_parallel_edges,
-                "require_acknowledgment": self.require_acknowledgment,
-                "backpressure_policy": self.backpressure_policy}
+        return {"min": self.min, "max": self.max}
 
     @classmethod
-    def from_dict(cls, d: dict[str, Any]) -> "EdgeConstraints":
+    def from_dict(cls, d: dict[str, Any]) -> "EdgeCountRange":
         d = d or {}
-        return cls(max_parallel_edges=int(d.get("max_parallel_edges", 1)),
-                   require_acknowledgment=bool(d.get("require_acknowledgment", False)),
-                   backpressure_policy=d.get("backpressure_policy", "drop"))
+        return cls(min=int(d.get("min", 0)), max=int(d.get("max", 16)))
 
 
 @dataclass
-class EdgeTopologySpec:
-    """ξ_decl.edge_topology — τ := (U, D, R, C) (Definition 7, §7.5.3)."""
+class UpstreamEdgeClass:
+    """An admissible upstream edge class (C_U element, Definition 11)."""
 
-    upstream: list[str] = field(default_factory=list)
-    downstream: list[str] = field(default_factory=list)
-    routing_rules: dict[str, Any] = field(default_factory=dict)
-    edge_constraints: EdgeConstraints = field(default_factory=EdgeConstraints)
+    node_class: str = "any"
+    output_logical_type: str = "any"
+    edge_count_range: EdgeCountRange = field(default_factory=EdgeCountRange)
+    compatibility: str = "any"          # exact | convertible | any
+
+    def to_dict(self) -> dict[str, Any]:
+        return {"node_class": self.node_class,
+                "output_logical_type": self.output_logical_type,
+                "edge_count_range": self.edge_count_range.to_dict(),
+                "compatibility": self.compatibility}
+
+    @classmethod
+    def from_dict(cls, d: dict[str, Any]) -> "UpstreamEdgeClass":
+        d = d or {}
+        return cls(node_class=d.get("node_class", "any"),
+                   output_logical_type=d.get("output_logical_type", "any"),
+                   edge_count_range=EdgeCountRange.from_dict(
+                       d.get("edge_count_range")),
+                   compatibility=d.get("compatibility", "any"))
+
+
+@dataclass
+class DownstreamEdgeClass:
+    """An admissible downstream edge class (C_D element, Definition 11)."""
+
+    node_class: str = "any"
+    input_logical_type: str = "any"
+    edge_count_range: EdgeCountRange = field(default_factory=EdgeCountRange)
+    compatibility: str = "any"          # exact | convertible | any
+
+    def to_dict(self) -> dict[str, Any]:
+        return {"node_class": self.node_class,
+                "input_logical_type": self.input_logical_type,
+                "edge_count_range": self.edge_count_range.to_dict(),
+                "compatibility": self.compatibility}
+
+    @classmethod
+    def from_dict(cls, d: dict[str, Any]) -> "DownstreamEdgeClass":
+        d = d or {}
+        return cls(node_class=d.get("node_class", "any"),
+                   input_logical_type=d.get("input_logical_type", "any"),
+                   edge_count_range=EdgeCountRange.from_dict(
+                       d.get("edge_count_range")),
+                   compatibility=d.get("compatibility", "any"))
+
+
+@dataclass
+class ConstraintEnvelope:
+    """C — the constraint envelope (Definition 11, §2.3)."""
+
+    max_parallel_edges: int = 1
+    acknowledgment: str = "optional"            # optional | required | unsupported
+    backpressure_modes: list[str] = field(
+        default_factory=lambda: ["buffer", "block"])
+    resolution_policy: str = "constructor_resolved"
+    #   constructor_resolved | supervisor_guided | open
+
+    def to_dict(self) -> dict[str, Any]:
+        return {"max_parallel_edges": self.max_parallel_edges,
+                "acknowledgment": self.acknowledgment,
+                "backpressure_modes": list(self.backpressure_modes),
+                "resolution_policy": self.resolution_policy}
+
+    @classmethod
+    def from_dict(cls, d: dict[str, Any]) -> "ConstraintEnvelope":
+        d = d or {}
+        return cls(
+            max_parallel_edges=int(d.get("max_parallel_edges", 1)),
+            acknowledgment=d.get("acknowledgment", "optional"),
+            backpressure_modes=list(d.get("backpressure_modes",
+                                          ["buffer", "block"])),
+            resolution_policy=d.get("resolution_policy",
+                                    "constructor_resolved"))
+
+
+@dataclass
+class EdgeCapabilitySpace:
+    """K_τ := (C_U, C_D, R, C) — the edge capability space (Definition 11).
+
+    Declared in ξ_decl.edge_capabilities. This is the space of POSSIBLE
+    edges — Invariant I9 forbids any concrete wiring here. The realized
+    topology τ* is resolved by Γ at construction (Invariant I10) and
+    built into Ξ (Axiom X5/X6).
+    """
+
+    upstream_compatible: list[UpstreamEdgeClass] = field(default_factory=list)
+    downstream_compatible: list[DownstreamEdgeClass] = field(default_factory=list)
+    routing_modes: list[str] = field(
+        default_factory=lambda: ["unicast", "multicast"])
+    constraint_envelope: ConstraintEnvelope = field(
+        default_factory=ConstraintEnvelope)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {"upstream_compatible":
+                    [c.to_dict() for c in self.upstream_compatible],
+                "downstream_compatible":
+                    [c.to_dict() for c in self.downstream_compatible],
+                "routing_modes": list(self.routing_modes),
+                "constraint_envelope": self.constraint_envelope.to_dict()}
+
+    @classmethod
+    def from_dict(cls, d: dict[str, Any]) -> "EdgeCapabilitySpace":
+        d = d or {}
+        return cls(
+            upstream_compatible=[UpstreamEdgeClass.from_dict(c)
+                                 for c in d.get("upstream_compatible", [])],
+            downstream_compatible=[DownstreamEdgeClass.from_dict(c)
+                                   for c in d.get("downstream_compatible", [])],
+            routing_modes=list(d.get("routing_modes",
+                                     ["unicast", "multicast"])),
+            constraint_envelope=ConstraintEnvelope.from_dict(
+                d.get("constraint_envelope")))
+
+
+@dataclass
+class RealizedTopology:
+    """τ* := (U*, D*, R*, C*, I^out, I^in) — the realized topology
+    (Definition 14, v0.2.8 extended).
+
+    The concrete wiring selected by Γ at construction time against the
+    graph context 𝒢 (external components) plus the wired internal edges
+    (I^out — outgoing, I^in — incoming, per channel). Built into Ξ as
+    runtime state. NEVER serialized into any Json File (Invariants
+    I9–I11): owned by Ξ, enforced at dispatch, mutable only through
+    recall (external re-wiring §6.3; internal re-spec recall_internal).
+    """
+
+    upstream: list[str] = field(default_factory=list)      # U* — instantiated upstream partners
+    downstream: list[str] = field(default_factory=list)    # D* — instantiated downstream partners
+    routing_rules: dict[str, Any] = field(default_factory=dict)  # R* — concrete routing function
+    edge_constraints: ConstraintEnvelope = field(default_factory=ConstraintEnvelope)  # C*
+    resolved_at: str = field(default_factory=utcnow)
+    resolution_policy: str = "constructor_resolved"
+    graph_snapshot: dict[str, Any] = field(default_factory=dict)  # 𝒢 at resolution (audited)
+    internal_out: list[dict[str, Any]] = field(default_factory=list)  # I^out ⊆ E_int
+    internal_in: list[dict[str, Any]] = field(default_factory=list)   # I^in ⊆ E_int
 
     def to_dict(self) -> dict[str, Any]:
         return {"upstream": list(self.upstream),
                 "downstream": list(self.downstream),
                 "routing_rules": copy.deepcopy(self.routing_rules),
-                "edge_constraints": self.edge_constraints.to_dict()}
+                "edge_constraints": self.edge_constraints.to_dict(),
+                "resolved_at": self.resolved_at,
+                "resolution_policy": self.resolution_policy,
+                "graph_snapshot": copy.deepcopy(self.graph_snapshot),
+                "internal_out": copy.deepcopy(self.internal_out),
+                "internal_in": copy.deepcopy(self.internal_in)}
 
     @classmethod
-    def from_dict(cls, d: dict[str, Any]) -> "EdgeTopologySpec":
+    def from_dict(cls, d: dict[str, Any]) -> "RealizedTopology":
         d = d or {}
-        return cls(upstream=list(d.get("upstream", [])),
-                   downstream=list(d.get("downstream", [])),
-                   routing_rules=copy.deepcopy(d.get("routing_rules", {})),
-                   edge_constraints=EdgeConstraints.from_dict(
-                       d.get("edge_constraints")))
+        return cls(
+            upstream=list(d.get("upstream", [])),
+            downstream=list(d.get("downstream", [])),
+            routing_rules=copy.deepcopy(d.get("routing_rules", {})),
+            edge_constraints=ConstraintEnvelope.from_dict(
+                d.get("edge_constraints")),
+            resolved_at=d.get("resolved_at", utcnow()),
+            resolution_policy=d.get("resolution_policy",
+                                    "constructor_resolved"),
+            graph_snapshot=copy.deepcopy(d.get("graph_snapshot", {})),
+            internal_out=copy.deepcopy(d.get("internal_out", [])),
+            internal_in=copy.deepcopy(d.get("internal_in", [])))
 
 
 @dataclass
 class IPPExecutorDeclaration:
-    """ξ_decl — the IPP Executor Declaration (§7.2.1, §7.9).
+    """ξ_decl — the IPP Executor Declaration (§2.1, §9).
 
-    Replaces v0.2.2's ``constructor_declaration``: Ξ is elevated from an
-    artifact of Γ to a first-class specification (§7.2.2). The
-    ``edge_topology`` block (τ) is novel to v0.2.3.
+    v0.2.8: ``edge_topology`` (concrete wiring) is REPLACED by
+    ``edge_capabilities`` (K_τ — the space of possible edges only).
+    The concrete realized topology τ* is constructed state of Ξ.
     """
 
     integrity: IntegritySpec = field(default_factory=IntegritySpec)
     policy: PolicySpec = field(default_factory=PolicySpec)
     provenance: ProvenanceSpec = field(default_factory=ProvenanceSpec)
     error_handling: ErrorHandlingSpec = field(default_factory=ErrorHandlingSpec)
-    edge_topology: EdgeTopologySpec = field(default_factory=EdgeTopologySpec)
+    edge_capabilities: EdgeCapabilitySpace = field(default_factory=EdgeCapabilitySpace)
 
     def to_dict(self) -> dict[str, Any]:
         return {"integrity": self.integrity.to_dict(),
                 "policy": self.policy.to_dict(),
                 "provenance": self.provenance.to_dict(),
                 "error_handling": self.error_handling.to_dict(),
-                "edge_topology": self.edge_topology.to_dict()}
+                "edge_capabilities": self.edge_capabilities.to_dict()}
 
     @classmethod
     def from_dict(cls, d: dict[str, Any]) -> "IPPExecutorDeclaration":
@@ -403,51 +565,224 @@ class IPPExecutorDeclaration:
                    provenance=ProvenanceSpec.from_dict(d.get("provenance")),
                    error_handling=ErrorHandlingSpec.from_dict(
                        d.get("error_handling")),
-                   edge_topology=EdgeTopologySpec.from_dict(
-                       d.get("edge_topology")))
+                   edge_capabilities=EdgeCapabilitySpace.from_dict(
+                       d.get("edge_capabilities")))
 
 
 @dataclass
-class IPPDefinition:
-    """F — the complete IPP Json File (§7.2.1)."""
+class InternalEdge:
+    """e_int := (s, t, μ, θ) — an internal edge (Definition 17, §1.3).
 
-    node_id: str = ""
-    ipp_object: IPPObjectDeclaration = field(default_factory=IPPObjectDeclaration)
-    ipp_executor: IPPExecutorDeclaration = field(default_factory=IPPExecutorDeclaration)
-    schema_uri: str = IPP_SCHEMA_URI
-    ipp_version: str = IPP_VERSION
+    Routes data from the output port of one channel to the input port
+    of another channel within the same node. Declared directly in
+    F.internal_topology (part of the node's design — Theorem 6), wired
+    into each executor's routing table by Γ at construction (Step 6).
+    """
+
+    from_channel_id: str = ""
+    from_port: str = "output"               # must be "output" (R1)
+    to_channel_id: str = ""
+    to_port: str = "input"                  # must be "input" (R1)
+    mode: str = "blocking"                  # blocking | non_blocking | callback
+    timeout_ms: int = 0                     # θ — enforced only when blocking
+    edge_id: str = ""                       # stable identity (provenance, X9)
+
+    def __post_init__(self) -> None:
+        if not self.edge_id:
+            self.edge_id = new_id("int_edge")
 
     @property
-    def input_port(self) -> Port:
-        return self.ipp_object.input
+    def source(self) -> tuple[str, str]:
+        return (self.from_channel_id, self.from_port)
 
     @property
-    def output_port(self) -> Port:
-        return self.ipp_object.output
-
-    @property
-    def process(self) -> ProcessSpec:
-        return self.ipp_object.process
-
-    @property
-    def edge_topology(self) -> EdgeTopologySpec:
-        return self.ipp_executor.edge_topology
+    def target(self) -> tuple[str, str]:
+        return (self.to_channel_id, self.to_port)
 
     def to_dict(self) -> dict[str, Any]:
-        """Serialize back to the raw JSON structure (deep-copied)."""
-        return {"$schema": self.schema_uri,
-                "ipp_version": self.ipp_version,
-                "node_id": self.node_id,
+        return {"from": {"channel_id": self.from_channel_id,
+                         "port": self.from_port},
+                "to": {"channel_id": self.to_channel_id,
+                       "port": self.to_port},
+                "mode": self.mode,
+                "timeout_ms": self.timeout_ms,
+                "edge_id": self.edge_id}
+
+    @classmethod
+    def from_dict(cls, d: dict[str, Any]) -> "InternalEdge":
+        d = d or {}
+        frm = d.get("from") or {}
+        to = d.get("to") or {}
+        return cls(from_channel_id=frm.get("channel_id", ""),
+                   from_port=frm.get("port", "output"),
+                   to_channel_id=to.get("channel_id", ""),
+                   to_port=to.get("port", "input"),
+                   mode=d.get("mode", "blocking"),
+                   timeout_ms=int(d.get("timeout_ms", 0) or 0),
+                   edge_id=d.get("edge_id", ""))
+
+
+@dataclass
+class InternalTopology:
+    """E_int — the set of internal edges (§2.5, Definition 19).
+
+    The internal topology is the directed graph G_int = (V_int, E_int)
+    over port-level vertices (channel_id, port). Must be a DAG
+    (Invariant I15) — the Constructor rejects structural cycles.
+    """
+
+    edges: list[InternalEdge] = field(default_factory=list)
+
+    @property
+    def empty(self) -> bool:
+        return not self.edges
+
+    def to_dict(self) -> dict[str, Any]:
+        return {"edges": [e.to_dict() for e in self.edges]}
+
+    @classmethod
+    def from_dict(cls, d: dict[str, Any]) -> "InternalTopology":
+        d = d or {}
+        return cls(edges=[InternalEdge.from_dict(e)
+                          for e in d.get("edges", [])])
+
+
+@dataclass
+class ChannelDeclaration:
+    """channel ::= { channel_id, ipp_object, ipp_executor } (§2.1)."""
+
+    channel_id: str = "default"
+    ipp_object: IPPObjectDeclaration = field(default_factory=IPPObjectDeclaration)
+    ipp_executor: IPPExecutorDeclaration = field(default_factory=IPPExecutorDeclaration)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {"channel_id": self.channel_id,
                 "ipp_object": self.ipp_object.to_dict(),
                 "ipp_executor": self.ipp_executor.to_dict()}
 
     @classmethod
+    def from_dict(cls, d: dict[str, Any]) -> "ChannelDeclaration":
+        d = d or {}
+        return cls(channel_id=d.get("channel_id", "default"),
+                   ipp_object=IPPObjectDeclaration.from_dict(
+                       d.get("ipp_object")),
+                   ipp_executor=IPPExecutorDeclaration.from_dict(
+                       d.get("ipp_executor")))
+
+
+@dataclass
+class IPPDefinition:
+    """F — the complete IPP Json File (§7.2.1, §9).
+
+    v0.2.8: F declares ``channels`` (n ≥ 1, each with a unique
+    channel_id and its own (ipp_object, ipp_executor) pair) and an
+    optional ``internal_topology``. Legacy single-pair files migrate
+    to a single-element channels array with channel_id "default"
+    (§2.1 Migration).
+    """
+
+    node_id: str = ""
+    channels: list[ChannelDeclaration] = field(default_factory=list)
+    internal_topology: InternalTopology = field(default_factory=InternalTopology)
+    schema_uri: str = IPP_SCHEMA_URI
+    ipp_version: str = IPP_VERSION
+
+    # ── Channel accessors ───────────────────────────────────────────────
+
+    @property
+    def channel_ids(self) -> list[str]:
+        return [c.channel_id for c in self.channels]
+
+    def channel(self, channel_id: str) -> ChannelDeclaration:
+        """The channel declaration for ``channel_id``."""
+        for c in self.channels:
+            if c.channel_id == channel_id:
+                return c
+        raise KeyError(f"no channel {channel_id!r} in node {self.node_id!r} "
+                       f"(channels: {self.channel_ids})")
+
+    def has_channel(self, channel_id: str) -> bool:
+        return any(c.channel_id == channel_id for c in self.channels)
+
+    @property
+    def default_channel(self) -> ChannelDeclaration:
+        """The default (first) channel — the v0.2.8 single-pair case."""
+        if not self.channels:
+            return ChannelDeclaration()
+        for c in self.channels:
+            if c.channel_id == "default":
+                return c
+        return self.channels[0]
+
+    # ── Backward-compatible single-pair accessors (v0.2.8 semantics) ────
+
+    @property
+    def ipp_object(self) -> IPPObjectDeclaration:
+        """ω_decl of the default channel (single-channel deployment)."""
+        return self.default_channel.ipp_object
+
+    @property
+    def ipp_executor(self) -> IPPExecutorDeclaration:
+        """ξ_decl of the default channel (single-channel deployment)."""
+        return self.default_channel.ipp_executor
+
+    @property
+    def input_port(self) -> Port:
+        return self.default_channel.ipp_object.input
+
+    @property
+    def output_port(self) -> Port:
+        return self.default_channel.ipp_object.output
+
+    @property
+    def process(self) -> ProcessSpec:
+        return self.default_channel.ipp_object.process
+
+    @property
+    def edge_capabilities(self) -> EdgeCapabilitySpace:
+        """K_τ of the default channel — the declared space of possible
+        edges (Invariant I9)."""
+        return self.default_channel.ipp_executor.edge_capabilities
+
+    def channel_edge_capabilities(self, channel_id: str) -> EdgeCapabilitySpace:
+        """K_τ of a specific channel."""
+        return self.channel(channel_id).ipp_executor.edge_capabilities
+
+    # ── Serialization ───────────────────────────────────────────────────
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize back to the raw JSON structure (deep-copied)."""
+        result: dict[str, Any] = {
+            "$schema": self.schema_uri,
+            "ipp_version": self.ipp_version,
+            "node_id": self.node_id,
+            "channels": [c.to_dict() for c in self.channels],
+        }
+        if not self.internal_topology.empty:
+            result["internal_topology"] = self.internal_topology.to_dict()
+        return result
+
+    @classmethod
     def from_dict(cls, d: dict[str, Any]) -> "IPPDefinition":
         d = d or {}
+        channels: list[ChannelDeclaration] = []
+        raw_channels = d.get("channels")
+        if raw_channels:
+            channels = [ChannelDeclaration.from_dict(c)
+                        for c in raw_channels]
+        elif d.get("ipp_object") or d.get("ipp_executor"):
+            # v0.2.8-and-earlier single-pair layout: wrap into a single
+            # default channel (migration, §2.1).
+            channels = [ChannelDeclaration(
+                channel_id="default",
+                ipp_object=IPPObjectDeclaration.from_dict(d.get("ipp_object")),
+                ipp_executor=IPPExecutorDeclaration.from_dict(
+                    d.get("ipp_executor")))]
         return cls(
             node_id=d.get("node_id", ""),
-            ipp_object=IPPObjectDeclaration.from_dict(d.get("ipp_object")),
-            ipp_executor=IPPExecutorDeclaration.from_dict(d.get("ipp_executor")),
+            channels=channels,
+            internal_topology=InternalTopology.from_dict(
+                d.get("internal_topology")),
             schema_uri=d.get("$schema", IPP_SCHEMA_URI),
             ipp_version=d.get("ipp_version", IPP_VERSION))
 
@@ -460,8 +795,11 @@ class IPPDefinition:
 class ExecutionContext:
     """Runtime context carried through the guardrail envelope.
 
-    Mirrors Λ2 (metadata) and Λ4 (routing) at runtime — injected by the
-    caller or by the upstream edge τ.
+    Mirrors Λ2 (metadata), Λ3 (control/status) and Λ4 (routing) at
+    runtime — injected by the caller or by the upstream edge τ. Λ3
+    carries ``source: "external" | "internal"`` provenance with the
+    source qualifier ``source_channel_id`` (§2.2); Λ4 carries the
+    destination channel ``channel_id`` (external or internal).
     """
 
     node_id: str = ""
@@ -471,6 +809,9 @@ class ExecutionContext:
     clearance: str = "internal"
     generation: int = 0
     started_at: str = field(default_factory=utcnow)
+    channel_id: str = "default"             # destination channel (Λ4)
+    source_channel_id: str = ""             # internal source qualifier (Λ3)
+    source_kind: str = "external"           # "external" | "internal" (Λ3)
     extras: dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
@@ -478,6 +819,9 @@ class ExecutionContext:
                 "source": self.source, "destination": self.destination,
                 "clearance": self.clearance, "generation": self.generation,
                 "started_at": self.started_at,
+                "channel_id": self.channel_id,
+                "source_channel_id": self.source_channel_id,
+                "source_kind": self.source_kind,
                 "extras": copy.deepcopy(self.extras)}
 
     @classmethod
@@ -490,6 +834,9 @@ class ExecutionContext:
                    clearance=d.get("clearance", "internal"),
                    generation=int(d.get("generation", 0)),
                    started_at=d.get("started_at", utcnow()),
+                   channel_id=d.get("channel_id", "default"),
+                   source_channel_id=d.get("source_channel_id", ""),
+                   source_kind=d.get("source_kind", "external"),
                    extras=copy.deepcopy(d.get("extras", {})))
 
 
@@ -516,6 +863,11 @@ class ExecutionRecord:
     error: str = ""
     error_code: str = ""
     upstream_node_id: str = ""
+    channel_id: str = "default"
+    internal_edges: list[dict[str, Any]] = field(default_factory=list)
+    #   Axiom X9 — internal edge traversals: [{edge_id, timestamp,
+    #   payload_hash, mode, status, duration_ms}] recorded on both
+    #   the source and the target executor logs.
 
     # ── Sealing / hashing ────────────────────────────────────────────────
 
@@ -542,7 +894,9 @@ class ExecutionRecord:
                 "fallback_path": self.fallback_path,
                 "escalated": self.escalated, "error": self.error,
                 "error_code": self.error_code,
-                "upstream_node_id": self.upstream_node_id}
+                "upstream_node_id": self.upstream_node_id,
+                "channel_id": self.channel_id,
+                "internal_edges": self.internal_edges}
 
     def to_dict(self) -> dict[str, Any]:
         return {"record_id": self.record_id, "node_id": self.node_id,
@@ -559,7 +913,9 @@ class ExecutionRecord:
                 "fallback_path": list(self.fallback_path),
                 "escalated": self.escalated, "error": self.error,
                 "error_code": self.error_code,
-                "upstream_node_id": self.upstream_node_id}
+                "upstream_node_id": self.upstream_node_id,
+                "channel_id": self.channel_id,
+                "internal_edges": copy.deepcopy(self.internal_edges)}
 
     @classmethod
     def from_dict(cls, d: dict[str, Any]) -> "ExecutionRecord":
@@ -582,7 +938,9 @@ class ExecutionRecord:
                    escalated=bool(d.get("escalated", False)),
                    error=d.get("error", ""),
                    error_code=d.get("error_code", ""),
-                   upstream_node_id=d.get("upstream_node_id", ""))
+                   upstream_node_id=d.get("upstream_node_id", ""),
+                   channel_id=d.get("channel_id", "default"),
+                   internal_edges=list(d.get("internal_edges", [])))
 
 
 @dataclass
@@ -619,17 +977,21 @@ class PolicyReport:
 
 @dataclass
 class RoutingDecision:
-    """τ — the edge dispatch decision (Definition 7)."""
+    """τ — the edge dispatch decision (Definition 7, extended for
+    internal edges: targets ⊆ D* ∪ I^out, per Definition 14)."""
 
     targets: list[str] = field(default_factory=list)
     strategy: str = "unicast"
     backpressure: str = "drop"
     acknowledgments: dict[str, bool] = field(default_factory=dict)
+    internal_targets: list[dict[str, Any]] = field(default_factory=list)
+    #   [{edge_id, to_channel_id, mode, status, duration_ms}]
 
     def to_dict(self) -> dict[str, Any]:
         return {"targets": list(self.targets), "strategy": self.strategy,
                 "backpressure": self.backpressure,
-                "acknowledgments": dict(self.acknowledgments)}
+                "acknowledgments": dict(self.acknowledgments),
+                "internal_targets": copy.deepcopy(self.internal_targets)}
 
 
 @dataclass
