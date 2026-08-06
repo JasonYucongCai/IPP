@@ -79,7 +79,7 @@ Every IPP in this system is **decentralized by design**:
 
 Each component exposes its own decentralized API endpoint:
 - **LLMs/** — pluggable provider backends (DeepSeek, Grok, OpenAI, etc.)
-- **agents/** — engine registry with dynamic discovery (3 engines: Copilot, Codex, Grok)
+- **agents/** — engine registry with dynamic discovery (4 engines: Copilot, Codex, Grok, Claude)
 - **tools/** — unified tool registry (86+ tools from Copilot + Codex + Grok + Claude)
 - **mcp/** — JSON-RPC client for external tool servers
 - **knowledge_graph/** — local/remote graph store with CRUD + search
@@ -153,15 +153,34 @@ result = kg_execute({"operation": "add_node",
 print(result.output, result.record.status)   # {'node': {...}} success
 ```
 
-Every call passes through the **guardrail envelope** — pre-execution integrity/policy checks, core process, post-execution checksum + hash-chained audit record — on the channel's own Ξ_k. Sub-component nodes (`agents.claude`, `llms.deepseek`, …) are executable via delegating handlers pinned to their folder executor. The Supervisor can re-invoke the Constructor with a modified declaration for **recursive self-improvement** (`hot_swap`), re-wire any channel against a new graph context (`rewire`), hot-add / remove channels (`add_channel`, `remove_channel`), and atomically re-specify internal edges (`recall_internal`) — all without touching the Json File. See `IPP_v0.2.8_Specification.md` and `tests/test_ipp_platform.py` for the verified assertions (475 checks).
+Every call passes through the **guardrail envelope** — pre-execution integrity/policy checks, core process, post-execution checksum + hash-chained audit record — on the channel's own Ξ_k. Sub-component nodes (`agents.claude`, `llms.deepseek`, …) are executable via delegating handlers pinned to their folder executor. The Supervisor can re-invoke the Constructor with a modified declaration for **recursive self-improvement** (`hot_swap`), re-wire any channel against a new graph context (`rewire`), hot-add / remove channels (`add_channel`, `remove_channel`), and atomically re-specify internal edges (`recall_internal`) — all without touching the Json File.
+
+**The guardrail envelope** (Axiom X1) is the *only* execution path in the whole platform (I2 — no bypass) — one envelope per channel Ξ_k:
+
+```
+ input ──► ε_pre ──► ι_pre ──► π ──► [Ω_k.run = H] ──► ι_post ──► ρ ──► τ*
+           (Λ9)      (Λ5)     (Λ7)    (Λ1–4, Λ6)       (Λ5)      (Λ8)   (Λ10)
+```
+
+Every information unit spans **ten orthogonal layers** (spec §7.1, Theorem 3) — the Object carries the Port, the Executor carries the guardrails:
+
+```
+Λ_Ω = {Λ1, Λ2, Λ3, Λ4, Λ6}   ← the Port, carried by ipp_object (object.py)
+Λ_Ξ = {Λ5, Λ7, Λ8, Λ9, Λ10}  ← the guardrails, carried by ipp_executor (executor.py)
+```
+
+**The Object never checks anything; the Executor never computes anything.** Faults never escape the envelope (X2), and internal-edge flow control (`blocking` / `non_blocking` / `callback`, X8) adds a fourth failure surface (`IPP_INTERNAL_TIMEOUT`).
+
+For a runnable, code-first tour of all of the above — **19 nodes, 20 channels, one guardrail envelope** — execute `documentation/IPP_v0.2.8_How_It_Works.ipynb` top-to-bottom against the live platform. See `IPP_v0.2.8_Specification.md` and `tests/test_ipp_platform.py` for the verified assertions (**475 checks**).
 
 ---
 
 ## 📖 Table of Contents
 
 - [Conceptual Foundation](#-conceptual-foundation-information-processing-protocol-ipp)
+- [🧬 IPP v0.2.8 — Channels & Internal Topology](#-ipp-v0-2-8-declare-channels-wire-internally-construct-actualities-enforce-at-the-edge)
 - [Project Structure](#project-structure)
-- [⚡ Engines — Copilot, Codex & Grok](#-engines--copilot-codex--grok)
+- [⚡ Engines — Copilot, Codex, Grok & Claude](#-engines--copilot-codex-grok--claude)
 - [IPP Module Ecosystem](#ipp-module-ecosystem)
 - [Quick Start](#quick-start)
 - [Configuration](#configuration)
@@ -241,14 +260,15 @@ knowledge_graph/      Knowledge Graph (KGP — Knowledge Graph Protocol)
 reference/            Reference & Research (RP — Reference Protocol)
   api.py              ArXiv paper fetcher, structured dataset manager
 
-documentation/        Notebooks, proxy files, archives (reference only)
+documentation/        IPP_v0.2.8_How_It_Works.ipynb (code-first live tour)
+                      notebooks, proxy files, archives (reference only)
 ```
 
 ---
 
-## ⚡ Engines — Copilot, Codex & Grok
+## ⚡ Engines — Copilot, Codex, Grok & Claude
 
-Codex Local features **3 production engines** registered in a dynamic `EngineRegistry`. Switch between them at runtime in the web UI or via `/engine <name>` in CLI.
+Codex Local features **4 production engines** registered in a dynamic `EngineRegistry`. Switch between them at runtime in the web UI or via `/engine <name>` in CLI.
 
 | Engine | Icon | Description | Tools | Modes | Key Features |
 |--------|------|-------------|-------|-------|-------------|
@@ -319,7 +339,7 @@ the correct engine with its proper toolset preset.
 ### 1. Navigate to Project
 
 ```powershell
-cd "d:\Deepin\Programming\20260712 Codex"
+cd "d:\Deepin\Programming\20260712 Information Process Protocol"
 ```
 
 ### 2. Install Dependencies
@@ -361,7 +381,7 @@ python codex.py
 # One-shot task
 python codex.py run "list all Python files and summarize what they do"
 
-# Verify the IPP v0.2.6 realization (354 assertions)
+# Verify the IPP v0.2.8 realization (475 checks)
 python tests/test_ipp_platform.py
 ```
 
@@ -535,8 +555,8 @@ Slash commands in interactive mode:
 
 ```
 ┌─────────────────────────────────────────────────────────────────────┐
-│                     UNIFIED IPP v0.2.6 LAYER                        │
-│  (ipp/api.py · per-folder ipp_executor.py · 18 ipp.json files)     │
+│                     UNIFIED IPP v0.2.8 LAYER                        │
+│  (ipp/api.py · per-folder ipp_executor.py · 19 ipp.json files)     │
 │  Constructor ──► Executor ──► guardrail envelope ──► audit chain   │
 └──────┬──────────┬──────────┬──────────┬──────────┬──────────┬──────┘
        │          │          │          │          │          │
@@ -657,7 +677,7 @@ Set `GROK_API_KEY` in `LLMs/.env` to enable xAI API access.
 |---|---|---|
 | **Language** | Python | Rust |
 | **AI Backend** | DeepSeek V4 + Grok (pluggable) | OpenAI (ChatGPT plan) |
-| **Engines** | 3 (Copilot, Codex, Grok) | 1 |
+| **Engines** | 4 (Copilot, Codex, Grok, Claude) | 1 |
 | **Tools** | 80+ | ~30 |
 | **Interface** | CLI + Web UI | Terminal only |
 | **Scheduled Tasks** | ✅ Built-in + Grok scheduler | ❌ |
