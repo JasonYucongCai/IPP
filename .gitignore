@@ -41,7 +41,10 @@ vscode-main/
 grok-build-main/
 
 # ─── Assets (materials — not source code) ────────────────────
-assets/
+# NOTE: use assets/* (not assets/) so git still descends into the
+# directory — a negated pattern can never re-include a file whose
+# parent directory is excluded.
+assets/*
 !assets/kg_panel.png
 
 # ─── Runtime artifacts & chat history ────────────────────────
