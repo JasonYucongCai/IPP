@@ -300,6 +300,8 @@ class HookRegistry:
 class HookDecision(Enum):
     ALLOW = "allow"
     DENY = "deny"
+    ASK = "ask"          # PreToolUse: escalate to permission prompt
+    DEFER = "defer"       # PreToolUse: ask the model to wait/retry later
 
 
 @dataclass
@@ -312,6 +314,30 @@ class HookResult:
     error: Optional[str] = None
     modified_env: dict[str, str] = field(default_factory=dict)
     injected_context: str = ""
+    # Stop-gate protocol (Rust StopHookOutcome):
+    block_reason: str = ""
+    additional_context: str = ""
+    force_stop: bool = False
+    system_message: str = ""
+
+
+def _parse_hook_stdout(stdout: str) -> dict:
+    """Parse the JSON decision protocol from hook stdout:
+
+      {decision: allow|ask|deny|defer|block, reason, hookSpecificOutput:
+       {additionalContext, systemMessage, permissionDecision}}
+
+    Exit 2 = block regardless of JSON (Rust exit-2 semantics).
+    """
+    if not stdout or not stdout.strip():
+        return {}
+    try:
+        data = json.loads(stdout)
+        if not isinstance(data, dict):
+            return {}
+        return data
+    except json.JSONDecodeError:
+        return {}
 
 
 class HookRunner:
@@ -332,7 +358,11 @@ class HookRunner:
         return HookResult(decision=HookDecision.ALLOW)
 
     def _run_command(self, spec: HookSpec, payload: dict) -> HookResult:
-        """Run a shell command hook."""
+        """Run a shell command hook.
+
+        Rust grok protocol: the hook payload is delivered as JSON on
+        STDIN; the hook replies with JSON on stdout.
+        """
         env = os.environ.copy()
         env.update(spec.env)
         env["GROK_HOOK_PAYLOAD"] = json.dumps(payload)
@@ -341,17 +371,38 @@ class HookRunner:
             proc = subprocess.run(
                 spec.command, shell=True, capture_output=True, text=True,
                 timeout=spec.timeout_secs, env=env,
+                input=json.dumps(payload),
             )
-            decision = HookDecision.DENY if proc.returncode == 2 else HookDecision.ALLOW
+            parsed = _parse_hook_stdout(proc.stdout)
+            decision_str = str(parsed.get("decision", "allow")).lower()
+            # Rust: exit 2 = block regardless of JSON
+            if proc.returncode == 2:
+                decision = HookDecision.DENY
+            else:
+                decision = {
+                    "allow": HookDecision.ALLOW,
+                    "deny": HookDecision.DENY,
+                    "block": HookDecision.DENY,
+                    "ask": HookDecision.ASK,
+                    "defer": HookDecision.DEFER,
+                }.get(decision_str, HookDecision.ALLOW)
+            hook_output = parsed.get("hookSpecificOutput", {}) \
+                if isinstance(parsed.get("hookSpecificOutput"), dict) else {}
             return HookResult(
                 decision=decision,
                 stdout=proc.stdout,
                 stderr=proc.stderr,
                 exit_code=proc.returncode,
+                injected_context=hook_output.get("additionalContext", ""),
+                block_reason=str(parsed.get("reason", ""))
+                if decision == HookDecision.DENY else "",
+                additional_context=hook_output.get("additionalContext", ""),
+                system_message=hook_output.get("systemMessage", "")
+                or str(parsed.get("systemMessage", "")),
             )
         except subprocess.TimeoutExpired:
             return HookResult(decision=HookDecision.ALLOW,
-                            error=f"Hook timed out after {spec.timeout_secs}s")
+                              error=f"Hook timed out after {spec.timeout_secs}s")
         except Exception as e:
             return HookResult(decision=HookDecision.ALLOW, error=str(e))
 
@@ -405,7 +456,7 @@ class HookDispatcher:
                           extra: dict = None) -> HookDecision:
         """Dispatch PreToolUse hooks. Can deny execution (blocking).
 
-        This is the ONLY blocking hook event. All others are fire-and-forget.
+        Returns ALLOW / DENY / ASK / DEFER (Rust HookDecision).
         """
         event = HookEvent.PRE_TOOL_USE
         specs = self.registry.hooks_for(event, tool_name)
@@ -420,16 +471,57 @@ class HookDispatcher:
             **(extra or {}),
         }
 
+        final = HookDecision.ALLOW
         for spec in specs:
             result = self.runner.run(spec, payload)
             if result.decision == HookDecision.DENY:
                 logger.info(f"Hook denied {tool_name}: {spec.command or spec.http_url}")
                 return HookDecision.DENY
+            if result.decision in (HookDecision.ASK, HookDecision.DEFER):
+                final = result.decision
             if result.injected_context:
                 # Tool can pick up injected context from hook stdout
                 tool_args["_hook_context"] = result.injected_context
 
-        return HookDecision.ALLOW
+        return final
+
+    def dispatch_prompt(self, prompt: str, extra: dict = None) -> HookResult:
+        """Dispatch the UserPromptSubmit PROMPT GATE (Rust Prompt gate).
+
+        A hook may block the prompt with a reason (decision block /
+        exit 2) — the turn is refused before persistence.
+        """
+        event = HookEvent.USER_PROMPT_SUBMIT
+        specs = self.registry.hooks_for(event)
+        if not specs:
+            return HookResult(decision=HookDecision.ALLOW)
+        payload = {"event": event.value, "prompt": prompt,
+                   **(extra or {})}
+        for spec in specs:
+            result = self.runner.run(spec, payload)
+            if result.decision == HookDecision.DENY:
+                return result
+            if result.injected_context:
+                return HookResult(decision=HookDecision.ALLOW,
+                                  injected_context=result.injected_context)
+        return HookResult(decision=HookDecision.ALLOW)
+
+    def dispatch_stop(self, extra: dict = None) -> HookResult:
+        """Dispatch the Stop gate (Rust Stop gate).
+
+        A Stop hook may block completion with a continuation reason
+        (StopHookOutcome.block_reason) or force a stop.
+        """
+        event = HookEvent.STOP
+        specs = self.registry.hooks_for(event)
+        if not specs:
+            return HookResult(decision=HookDecision.ALLOW)
+        payload = {"event": event.value, **(extra or {})}
+        for spec in specs:
+            result = self.runner.run(spec, payload)
+            if result.decision == HookDecision.DENY:
+                return result
+        return HookResult(decision=HookDecision.ALLOW)
 
     def dispatch(self, event: HookEvent, extra: dict = None) -> None:
         """Dispatch a non-blocking hook event (fire-and-forget)."""

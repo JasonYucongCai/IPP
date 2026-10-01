@@ -7,6 +7,9 @@ tools/claude/register.py — Register all Claude-specific tools
 Claude Code-specific tools:
   - CLAUDE.md memory tools (read/write/list)
   - Permission management tools (grant/revoke/list)
+  - Native Claude Code CLI tool names (TodoWrite, Task, BashOutput,
+    KillShell, KillTask, AgentOutput, AskUserQuestion, NotebookEdit,
+    WebFetch, WebSearch) delegating to platform implementations
 """
 
 from __future__ import annotations
@@ -26,7 +29,9 @@ def register_all_claude_tools() -> int:
 
     Claude-specific tools:
       - claude_memory_read / claude_memory_write / claude_memory_list
-      - claude_grant_permission / claude_revoke_permission / claude_list_permissions
+      - claude_grant_permission / claude_revoke_permission /
+        claude_list_permissions
+      - Native Claude Code CLI names (delegating to platform tools)
     """
     global _REGISTERED, CLAUDE_TOOL_COUNT
     if _REGISTERED:
@@ -56,7 +61,13 @@ def register_all_claude_tools() -> int:
         ClaudeListPermissionsTool(),
     ])
 
-    CLAUDE_TOOL_COUNT = 6
+    # ── Native Claude Code CLI tool names (delegating) ────────────────
+    from .native_tools import CLAUDE_NATIVE_TOOL_CLASSES
+    for cls in CLAUDE_NATIVE_TOOL_CLASSES:
+        if cls.tool_name not in reg._tools:
+            reg.register(cls())
+
+    CLAUDE_TOOL_COUNT = 6 + len(CLAUDE_NATIVE_TOOL_CLASSES)
     _REGISTERED = True
     logger.info(f"Registered {CLAUDE_TOOL_COUNT} Claude-specific tools")
     return CLAUDE_TOOL_COUNT

@@ -4,24 +4,32 @@
 """
 agents/claude/engine.py — ClaudeEngine: Claude Code Agentic Loop
 
-Ported from: Anthropic Claude Code CLI (TypeScript → Python)
+Ported from: Anthropic Claude Code (reference surface: claude-code-main)
 
-PURE Claude architecture:
+Claude architecture:
   - LLM: DeepSeekProvider (via LLMs/)
   - ClaudeToolBridge: wraps ToolRegistry + MCP, filtered by toolset
   - ClaudePromptBuilder: Claude Code-style composable prompts with CLAUDE.md
-  - ClaudePermissionChecker: 6-mode tool gating (Default/AcceptEdits/Plan/Yolo/Ask/Bypass)
+  - ClaudePermissionChecker: 6-mode tool gating + settings.json rules
   - ClaudeCompactionEngine: tail-keep context compaction with quality gates
   - ClaudeMemorySystem: CLAUDE.md hierarchical memory (user/project/local)
-  - ClaudeHookSystem: 15 event types with PreToolUse blocking
+  - ClaudeHookSystem: 15 event types — ALL wired into the loop
+    (SessionStart, UserPromptSubmit, PreToolUse, PostToolUse,
+     PreCompact, PostCompact, Stop [block-and-continue protocol],
+     SubagentStart/Stop/End, Notification, SessionEnd)
+  - SubagentRuntime: isolated sub-agent turns (agents/*.md definitions,
+    Subagent output format, SubagentStop feedback)
+  - SkillLoader: SKILL.md catalog injected into the system prompt
+  - TranscriptWriter: JSONL transcript (transcript_path handed to hooks)
   - ClaudeCommandRegistry: slash commands + interjection parsing
+
+Control surface: steer(), abort(), notify(), run_subagent(), list_agents().
 
 Usage:
     from agents.claude import ClaudeEngine
     engine = ClaudeEngine()
     engine.chat("Build a REST API")
     engine = ClaudeEngine.from_preset("claude-explore")
-    engine = ClaudeEngine.from_preset("claude-plan")
 """
 
 from __future__ import annotations
@@ -48,6 +56,10 @@ from .tool_bridge import ClaudeToolBridge, create_claude_tool_bridge
 from .hooks import ClaudeHookSystem, HookDecision, HookEvent
 from .commands import ClaudeCommandRegistry, create_default_registry
 from .memory_claude import ClaudeMemorySystem, MemoryConfig
+from .subagents import SubagentRuntime, SubagentResult
+from .skills import SkillLoader
+from .transcript import TranscriptWriter
+from .settings import ClaudeSettingsLoader
 
 logger = logging.getLogger("codex.claude.engine")
 
@@ -115,19 +127,28 @@ class ClaudeEngine:
     """Claude Code agentic coding engine.
 
     Complete Claude Code architecture ported to Python:
-      - Claude Code-style agentic loop
-      - CLAUDE.md hierarchical memory
-      - Permission-gated tool dispatch
-      - Context compaction with quality gates
-      - Hook system with 15 event types
+      - Claude Code-style agentic loop (ALL 15 hook events wired)
+      - CLAUDE.md hierarchical memory + SKILL.md skills catalog
+      - Permission-gated tool dispatch (mode table + settings.json rules)
+      - Context compaction with quality gates (PreCompact/PostCompact hooks)
+      - Stop hooks with the block-and-continue protocol
       - Slash command registry
-      - Sub-agent coordination
+      - Sub-agent coordination (isolated turns, filtered tools)
+      - JSONL transcript persistence
     """
 
     MAX_TOOL_ROUNDS: int = 25
+    MAX_STOP_BLOCKS: int = 5       # bounded Stop-hook continuation loop
     MAX_CONTEXT: int = 1_000_000
     TRUNCATE_OLD_TOOL_CHARS: int = 300
-    CURRENT_ROUND_MAX_RESULT_CHARS: int = 20_000  # Full result for current round
+    CURRENT_ROUND_MAX_RESULT_CHARS: int = 20_000
+
+    # Tools routed through the sub-agent runtime when a matching agent
+    # definition is registered (Claude Code Task tool semantics).
+    SUBAGENT_TOOL_NAMES = (
+        "spawn_agent", "task", "search_subagent", "explore_subagent",
+        "execution_subagent",
+    )
 
     def __init__(
         self,
@@ -160,6 +181,11 @@ class ClaudeEngine:
         self._turn: Optional[TurnContext] = None
         self._rounds_used: int = 0
 
+        # ── Control surface (steer/abort) ─────────────────────────
+        self._pending_steer: list[str] = []
+        self._abort_requested: bool = False
+        self._session_active: bool = False
+
         # ── Claude subsystems (all Claude-native) ──────────────────
         self.permission = ClaudePermissionChecker(
             mode=self.definition.permission_mode)
@@ -169,6 +195,15 @@ class ClaudeEngine:
             workspace_root=self._workspace_root,
             config=MemoryConfig(enabled=self.definition.load_claude_md))
         self.prompt_builder = ClaudePromptBuilder()
+
+        # ── NEW Claude-native subsystems ────────────────────────────
+        self.subagents = SubagentRuntime(self)
+        self.subagents.load_from_workspace(self._workspace_root)
+        self.skills = SkillLoader(self._workspace_root)
+        self.skills.load()
+        self.transcript = TranscriptWriter()
+        self.settings = ClaudeSettingsLoader(self._workspace_root).load()
+        self.permission.load_settings_rules(self.settings)
 
         # ── Optional subsystems (lazy init) ────────────────────────
         self._hook_system: Optional[ClaudeHookSystem] = None
@@ -184,14 +219,9 @@ class ClaudeEngine:
 
     @classmethod
     def from_preset(cls, preset_name: str, **kwargs) -> "ClaudeEngine":
-        """Create a Claude engine from a named preset.
-
-        Checks both builtin agents (claude, claude-explore, etc.) and
-        toolset presets (claude-full, claude-agent, etc.).
-        """
+        """Create a Claude engine from a named preset."""
         d = get_builtin_agent(preset_name)
         if not d:
-            # Check if it's a toolset preset name
             from .definition import CLAUDE_TOOLSET_PRESETS
             if preset_name in CLAUDE_TOOLSET_PRESETS:
                 d = ClaudeDefinition(
@@ -214,16 +244,15 @@ class ClaudeEngine:
     @property
     def llm(self):
         if self._llm_provider is None:
-            from LLMs.deepseek.provider import DeepSeekProvider
+            from LLMs.ipp_executor import IPPProvider
             model = self._model_id or self.definition.model_override_name or None
-            self._llm_provider = DeepSeekProvider(model=model)
+            self._llm_provider = IPPProvider(model=model)
             self.compaction.set_llm(self._llm_provider)
         return self._llm_provider
 
     @property
     def tool_bridge(self) -> ClaudeToolBridge:
         if self._tool_bridge is None:
-            # Always use the toolset preset — never expose all tools
             allowed = set(self.definition.tools or get_toolset(self.definition.toolset_preset))
             disallowed = set(self.definition.disallowed_tools)
             self._tool_bridge = create_claude_tool_bridge(
@@ -264,7 +293,6 @@ class ClaudeEngine:
         }
         self.mode = mode_map.get(mode_str.lower(), AgentMode.AGENT)
 
-        # Update permission mode to match
         pm_map = {
             "ask": PermissionMode.ASK, "edit": PermissionMode.ACCEPT_EDITS,
             "agent": PermissionMode.DEFAULT, "plan": PermissionMode.PLAN,
@@ -273,12 +301,20 @@ class ClaudeEngine:
         self.permission.set_mode(new_pm)
 
     def reset(self) -> None:
-        """Full reset of session state."""
+        """Full reset of session state (fires SessionEnd if active)."""
+        if self._session_active:
+            try:
+                self.hook_system.dispatch(HookEvent.SESSION_END)
+            except Exception:
+                logger.debug("SessionEnd hook dispatch failed", exc_info=True)
+            self._session_active = False
         self.messages.clear()
         self._session_approvals.clear()
         self._session_tokens = 0
         self._turn = None
         self._rounds_used = 0
+        self._pending_steer.clear()
+        self._abort_requested = False
         self.permission.reset()
         self.compaction.reset()
         self.memory.reset()
@@ -300,38 +336,83 @@ class ClaudeEngine:
         self.reset()
         return self.chat(task)
 
+    # ══════════════════════════════════════════════════════════════════
+    # Control surface (Claude Code Ctrl-C / steering equivalents)
+    # ══════════════════════════════════════════════════════════════════
+
+    def steer(self, content: str) -> None:
+        """Steer the running turn — drained between model rounds."""
+        self._pending_steer.append(content)
+
+    def abort(self) -> None:
+        """Request turn interruption — checked between model rounds."""
+        self._abort_requested = True
+
+    def notify(self, message: str) -> None:
+        """Dispatch a Notification hook event (idle/waiting attention)."""
+        self.hook_system.dispatch(
+            HookEvent.NOTIFICATION,
+            context={"message": message,
+                     "transcript_path": self.transcript.path})
+
+    # ── Sub-agents ────────────────────────────────────────────────────
+
+    def list_agents(self) -> list[dict]:
+        return self.subagents.list_agents()
+
+    def run_subagent(self, name: str, task: str,
+                     parent_context: str = "") -> SubagentResult:
+        """Run one sub-agent turn synchronously (isolated context)."""
+        return self.subagents.run(name, task,
+                                  parent_context=parent_context)
+
     def _load_claude_md(self) -> str:
         """Load CLAUDE.md content from all tiers."""
         if not self.definition.load_claude_md:
             return ""
         return self.memory.load_all()
 
+    # ── Transcript helper ──────────────────────────────────────────────
+
+    def _record(self, msg: dict) -> None:
+        """Append to BOTH the model-visible history and the transcript."""
+        self.messages.append(msg)
+        self.transcript.append(msg)
+
     # ══════════════════════════════════════════════════════════════════
-    # Core Agentic Loop — Claude Code Pipeline
+    # Core Agentic Loop — Claude Code Pipeline (ALL hooks wired)
     # ══════════════════════════════════════════════════════════════════
 
     def chat_stream(self, user_message: str) -> Generator[ToolCallEvent, None, None]:
         """THE CLAUDE CODE AGENTIC LOOP.
 
         Claude Code pipeline:
-          1. Load CLAUDE.md memory into context
+          1. Load CLAUDE.md memory + SKILL.md catalog into context
           2. Build Claude Code system prompt
-          3. Check for slash commands
-          4. Pre-compact context if needed
-          5. LLM call → Permission check → ToolBridge dispatch
-          6. Post-tool hooks
-          7. Auto-compact between rounds
-          8. Max-round exhaust → graceful stop
+          3. UserPromptSubmit hooks (may add context)
+          4. Check for slash commands
+          5. Pre-compact (PreCompact/PostCompact hooks)
+          6. LLM call → Permission check → ToolBridge dispatch
+             (PreToolUse/PostToolUse hooks; sub-agent routing)
+          7. Rewake drain (asyncRewake hooks)
+          8. Stop hooks at completion — block-and-continue protocol
+          9. Max-round exhaust → graceful stop
         """
+        self._abort_requested = False
         yield ToolCallEvent(type="start", content="Starting Claude agent...")
 
-        # ── Load CLAUDE.md memory ───────────────────────────────────
+        # ── Load CLAUDE.md memory + skills catalog ──────────────────
         claude_md = ""
+        skills_section = ""
         if not self.messages:
             claude_md = self._load_claude_md()
             if claude_md:
                 yield ToolCallEvent(type="memory",
                                    content=f"Loaded CLAUDE.md ({len(claude_md)} chars)")
+            skills_section = self.skills.catalog_section()
+            if skills_section:
+                yield ToolCallEvent(type="memory",
+                                   content=f"Loaded {len(self.skills)} skill(s)")
 
         # ── Build Claude system prompt ──────────────────────────────
         if not self.messages:
@@ -342,22 +423,37 @@ class ClaudeEngine:
                 workspace_root=self._workspace_root,
                 claude_md_content=claude_md,
             )
-            self.messages.append({"role": "system", "content": prompt})
+            # Ground the tool count — models hallucinate this otherwise.
+            prompt = (prompt.rstrip()
+                      + f"\n\nYou have access to exactly "
+                        f"{len(self.tool_bridge.get_tool_definitions(self._model_id or ''))} "
+                        f"tools. For simple conversational questions, "
+                        f"answer directly without calling tools.")
+            if skills_section:
+                prompt = prompt.rstrip() + "\n\n" + skills_section
+            self._record({"role": "system", "content": prompt})
             logger.debug(f"Claude prompt: {len(prompt)} chars, "
                         f"toolset={self.definition.toolset_preset}")
+
+        # ── SessionStart + UserPromptSubmit hooks ───────────────────
+        self.hook_system.dispatch(HookEvent.SESSION_START)
+        self._session_active = True
+
+        additional_context = self._dispatch_user_prompt_submit(user_message)
+        if additional_context:
+            self.messages[0]["content"] = (
+                self.messages[0]["content"] + "\n\n" + additional_context)
+            self.transcript.append(self.messages[0])
 
         # ── Turn init ───────────────────────────────────────────────
         self._turn = TurnContext()
         self._rounds_used = 0
-
-        # ── Truncate old tool results from previous turns ───────────
         self._truncate_old_tool_results()
 
-        # ── Pre-compact ─────────────────────────────────────────────
-        if self.compaction.needs_compaction(self.messages):
-            self.messages = self.compaction.compact(self.messages)
-            yield ToolCallEvent(type="compaction",
-                               content="Context compacted (pre-turn)")
+        # ── Pre-compact (with PreCompact/PostCompact hooks) ─────────
+        compact_msg = self._compact_with_hooks("pre-turn")
+        if compact_msg:
+            yield ToolCallEvent(type="compaction", content=compact_msg)
 
         # ── Check for slash commands ────────────────────────────────
         cmd_result = self.command_registry.execute(user_message, {
@@ -365,29 +461,48 @@ class ClaudeEngine:
             "workspace_root": self._workspace_root,
         })
         if cmd_result is not None:
-            self.messages.append({"role": "user", "content": user_message})
-            self.messages.append({"role": "assistant", "content": cmd_result})
+            self._record({"role": "user", "content": user_message})
+            self._record({"role": "assistant", "content": cmd_result})
             yield ToolCallEvent(type="text", content=cmd_result)
             yield ToolCallEvent(type="done")
             return
 
         # ── Add user message ────────────────────────────────────────
-        self.messages.append({"role": "user", "content": user_message})
-
-        # ── Dispatch SessionStart hooks ─────────────────────────────
-        self.hook_system.dispatch(HookEvent.SESSION_START)
+        self._record({"role": "user", "content": user_message})
 
         # ══════════════════════════════════════════════════════════════
-        # MAIN TOOL-CALLING LOOP
+        # MAIN TOOL-CALLING LOOP (while — allows Stop-hook continuation)
         # ══════════════════════════════════════════════════════════════
-        for round_idx in range(1, self.MAX_TOOL_ROUNDS + 1):
+        round_idx = 0
+        stop_blocks = 0
+        while round_idx < self.MAX_TOOL_ROUNDS:
+            round_idx += 1
             self._rounds_used = round_idx
             self._turn.rounds_used = round_idx
 
-            # ── Mid-loop compaction ──────────────────────────────────
-            if self.compaction.needs_compaction(self.messages):
-                self.messages = self.compaction.compact(self.messages)
-                yield ToolCallEvent(type="compaction")
+            # ── Abort check ─────────────────────────────────────────
+            if self._abort_requested:
+                yield ToolCallEvent(type="error", error="Turn interrupted")
+                return
+
+            # ── Steer drain (pending user input between rounds) ─────
+            while self._pending_steer:
+                steer_text = self._pending_steer.pop(0)
+                self._record({"role": "user", "content": steer_text})
+
+            # ── Rewake drain (asyncRewake hooks) ────────────────────
+            rewakes = self.hook_system.drain_rewakes()
+            for rewake in rewakes:
+                content = (f"{rewake['summary']}\n{rewake['message']}\n"
+                           f"{rewake['output']}")
+                self._record({"role": "user", "content": content})
+                yield ToolCallEvent(type="reminder", content=rewake["summary"])
+
+            # ── Mid-loop compaction (with hooks) ────────────────────
+            compact_msg = self._compact_with_hooks("mid-loop")
+            if compact_msg:
+                yield ToolCallEvent(type="compaction",
+                                    content=compact_msg)
 
             # ── Tool definitions (filtered by agent's toolset) ──────
             tool_defs = self.tool_bridge.get_tool_definitions(
@@ -403,10 +518,14 @@ class ClaudeEngine:
                 )
                 msg = None
                 stream_usage = 0
+                streamed_text = False
                 try:
                     while True:
                         kind, data = next(stream)
+                        if self._abort_requested:
+                            break      # mid-stream abort
                         if kind == "text":
+                            streamed_text = True
                             yield ToolCallEvent(type="text", content=data)
                         elif kind == "thinking":
                             yield ToolCallEvent(type="thinking", content=data)
@@ -416,6 +535,10 @@ class ClaudeEngine:
                     msg = e.value
                 if msg is not None and msg.usage is None and stream_usage > 0:
                     msg._usage_total = stream_usage
+                if self._abort_requested:
+                    yield ToolCallEvent(type="error",
+                                        error="Turn interrupted")
+                    return
             except Exception as e:
                 logger.exception("LLM call failed")
                 yield ToolCallEvent(type="error", error=str(e))
@@ -436,8 +559,7 @@ class ClaudeEngine:
             # TOOL CALLS — Claude permission-gated, bridge-dispatched
             # ══════════════════════════════════════════════════════════
             if choice.message.tool_calls:
-                self.messages.append(
-                    self._build_assistant_msg(choice.message))
+                self._record(self._build_assistant_msg(choice.message))
 
                 tool_results: list[tuple[str, str, str]] = []
                 for tc in choice.message.tool_calls:
@@ -449,7 +571,7 @@ class ClaudeEngine:
 
                     self._turn.tools_called.append(name)
 
-                    # ── Claude Permission Check ─────────────────────
+                    # ── Claude Permission Check (settings + mode) ──
                     perm = self.permission.check(name, raw_args)
                     if perm.decision == PermissionDecision.DENY:
                         yield ToolCallEvent(
@@ -457,6 +579,12 @@ class ClaudeEngine:
                             decision=ApprovalDecision.DENIED)
                         tool_results.append(
                             (name, f"Denied: {perm.reason}", tc.id))
+                        self.hook_system.dispatch(
+                            HookEvent.PERMISSION_DENIED,
+                            tool_name=name,
+                            context={"tool_name": name,
+                                     "tool_input": raw_args,
+                                     "reason": perm.reason})
                         continue
 
                     # ── Claude PreToolUse Hook (blocking) ───────────
@@ -470,21 +598,12 @@ class ClaudeEngine:
                             (name, "Denied by hook", tc.id))
                         continue
 
-                    # ── Execute via ClaudeToolBridge ────────────────
+                    # ── Execute: sub-agent routing or bridge ────────
                     yield ToolCallEvent(
                         type="tool_call", tool=name,
                         args=raw_args, tool_call_id=tc.id)
 
-                    from tools.copilot.tool_base import ToolContext as TcCtx
-                    tctx = TcCtx(
-                        workspace_root=self._workspace_root,
-                        session_id=self._turn.turn_id,
-                        request_id=str(uuid.uuid4())[:8],
-                        agent_name="claude", cancelled=False,
-                    )
-                    result_str = asyncio.run(
-                        self.tool_bridge.call(name, raw_args, tctx,
-                                             self._model_id or ""))
+                    result_str = self._execute_tool(name, raw_args)
 
                     yield ToolCallEvent(
                         type="tool_result", tool=name,
@@ -496,7 +615,6 @@ class ClaudeEngine:
 
                     tool_results.append((name, result_str, tc.id))
 
-                    # Track edits
                     if name in ("write_file", "create_file",
                                "replace_string", "apply_patch",
                                "multi_replace_string", "create_directory"):
@@ -504,17 +622,15 @@ class ClaudeEngine:
 
                 # ── Append tool results (full content for current round) ─
                 for tname, result_str, tc_id in tool_results:
-                    # Guard against empty results — never pass empty to LLM
                     if not result_str or not result_str.strip():
                         result_str = f"[Tool '{tname}' completed with no output]"
-                    # Cap at a reasonable max for current round (not 300 chars!)
                     if len(result_str) > self.CURRENT_ROUND_MAX_RESULT_CHARS:
                         result_str = (
                             result_str[:self.CURRENT_ROUND_MAX_RESULT_CHARS]
                             + f"\n...[truncated at {self.CURRENT_ROUND_MAX_RESULT_CHARS} chars, "
                             f"original was {len(result_str)} chars]"
                         )
-                    self.messages.append({
+                    self._record({
                         "role": "tool", "tool_call_id": tc_id,
                         "content": result_str,
                     })
@@ -524,7 +640,7 @@ class ClaudeEngine:
                        for n, _, _ in tool_results):
                     yield ToolCallEvent(type="text",
                                        content="Task completed.")
-                    self.messages.append({
+                    self._record({
                         "role": "assistant",
                         "content": "Task completed."})
                     yield ToolCallEvent(type="done", usage={
@@ -537,8 +653,12 @@ class ClaudeEngine:
             # ══════════════════════════════════════════════════════════
             # TEXT RESPONSE — already streamed progressively, just finalize
             # ══════════════════════════════════════════════════════════
-            self.messages.append({
+            self._record({
                 "role": "assistant", "content": response_text})
+
+            # Providers that stream no deltas still owe the UI the reply
+            if not streamed_text and response_text:
+                yield ToolCallEvent(type="text", content=response_text)
 
             # ── Parse interjections ──────────────────────────────────
             from .commands import parse_interjections
@@ -549,6 +669,25 @@ class ClaudeEngine:
                         "total_tokens": self._session_tokens,
                         "rounds": self._rounds_used})
                     return
+
+            # ── Stop hooks — block-and-continue protocol ────────────
+            block = self._run_stop_hooks()
+            if block is not None:
+                stop_blocks += 1
+                if stop_blocks >= self.MAX_STOP_BLOCKS:
+                    yield ToolCallEvent(
+                        type="reminder",
+                        content="Stop hooks kept blocking — giving up "
+                                f"after {stop_blocks} continuations")
+                else:
+                    # The block reason is fed back as new input (the
+                    # ralph-wiggum self-loop protocol)
+                    self._record({"role": "user", "content": block})
+                    yield ToolCallEvent(
+                        type="reminder",
+                        content="Stop hook requested continuation — "
+                                "resuming")
+                    continue
 
             yield ToolCallEvent(type="done", usage={
                 "total_tokens": self._session_tokens,
@@ -562,16 +701,105 @@ class ClaudeEngine:
             usage={"total_tokens": self._session_tokens,
                    "rounds": self._rounds_used})
 
+    # ══════════════════════════════════════════════════════════════════
+    # Hook helpers wired into the loop
+    # ══════════════════════════════════════════════════════════════════
+
+    def _dispatch_user_prompt_submit(self, prompt: str) -> str:
+        """UserPromptSubmit hooks — may inject additional context.
+
+        Real protocol: a hook may return JSON with
+        hookSpecificOutput.additionalContext, which Claude Code appends
+        to the context.
+        """
+        results = self.hook_system.dispatch(
+            HookEvent.USER_PROMPT_SUBMIT,
+            context={
+                "prompt": prompt,
+                "transcript_path": self.transcript.path,
+                "cwd": self._workspace_root,
+            })
+        context_parts = []
+        for result in results:
+            if not result.output:
+                continue
+            try:
+                data = json.loads(result.output)
+                extra = (data.get("hookSpecificOutput", {})
+                         .get("additionalContext", ""))
+                if extra:
+                    context_parts.append(extra)
+            except json.JSONDecodeError:
+                pass
+        return "\n\n".join(context_parts)
+
+    def _compact_with_hooks(self, phase: str) -> Optional[str]:
+        """Run compaction wrapped in PreCompact/PostCompact hooks.
+
+        Returns a compaction message when compaction ran, else None.
+        """
+        if not self.compaction.needs_compaction(self.messages):
+            return None
+        self.hook_system.dispatch(
+            HookEvent.PRE_COMPACT,
+            context={"trigger": phase,
+                     "transcript_path": self.transcript.path})
+        self.messages = self.compaction.compact(self.messages)
+        self.hook_system.dispatch(
+            HookEvent.POST_COMPACT,
+            context={"trigger": phase,
+                     "transcript_path": self.transcript.path})
+        logger.info("context compacted (%s)", phase)
+        return f"Context compacted ({phase})"
+
+    def _run_stop_hooks(self) -> Optional[str]:
+        """Dispatch Stop hooks; return the continuation prompt when a
+        hook blocks (decision: block + reason)."""
+        results = self.hook_system.dispatch_stop(
+            transcript_path=self.transcript.path,
+            stop_cause="turn_end")
+        for result in results:
+            if result.decision == HookDecision.DENY and result.block_reason:
+                if result.system_message:
+                    logger.info("Stop hook blocked: %s",
+                                result.system_message)
+                return result.block_reason
+        return None
+
+    # ══════════════════════════════════════════════════════════════════
+    # Tool execution — bridge or sub-agent runtime
+    # ══════════════════════════════════════════════════════════════════
+
+    def _execute_tool(self, name: str, raw_args: dict) -> str:
+        """Execute one tool call (sub-agent routing or tool bridge)."""
+        if name in self.SUBAGENT_TOOL_NAMES:
+            agent_name = raw_args.get("name", "")
+            if agent_name and self.subagents.registry.get(agent_name):
+                result = self.subagents.run(
+                    agent_name,
+                    raw_args.get("task", ""),
+                    parent_context=raw_args.get("context", ""))
+                return result.to_parent_format()
+
+        from tools.copilot.tool_base import ToolContext as TcCtx
+        tctx = TcCtx(
+            workspace_root=self._workspace_root,
+            session_id=self._turn.turn_id,
+            request_id=str(uuid.uuid4())[:8],
+            agent_name="claude", cancelled=False,
+        )
+        try:
+            return asyncio.run(
+                self.tool_bridge.call(name, raw_args, tctx,
+                                     self._model_id or ""))
+        except Exception as e:
+            logger.exception("tool %s crashed", name)
+            return f"[ERROR] Tool '{name}' crashed: {e}"
+
     # ── Internal helpers ──────────────────────────────────────────────
 
     def _truncate_old_tool_results(self) -> None:
-        """Truncate tool results from previous turns to save context.
-
-        Only truncates messages that are NOT in the last 5 positions
-        (which include the current user message, assistant message,
-        and the latest tool results). This preserves full tool output
-        for the current round while keeping context manageable.
-        """
+        """Truncate tool results from previous turns to save context."""
         keep_recent = 5
         for i, msg in enumerate(self.messages):
             if msg["role"] == "tool" and i < len(self.messages) - keep_recent:
@@ -602,13 +830,7 @@ class ClaudeEngine:
     # ── MCP Integration ───────────────────────────────────────────────
 
     def load_mcp_server(self, name: str, command: str, args: list[str] = None) -> None:
-        """Load tools from an MCP server.
-
-        Args:
-            name: Friendly name for the server.
-            command: Command to launch the MCP server.
-            args: Optional arguments for the command.
-        """
+        """Load tools from an MCP server."""
         try:
             from mcp import MCPClient
             import subprocess
@@ -640,15 +862,7 @@ def create_engine(
     workspace_root: str = "",
     **kwargs,
 ) -> ClaudeEngine:
-    """Create a ClaudeEngine instance.
-
-    Args:
-        mode: agent mode (ask, edit, agent, plan).
-        autopilot: Enable autopilot.
-        preset: Named preset (claude, claude-explore, claude-plan, etc.).
-        model: Model override.
-        workspace_root: Workspace path.
-    """
+    """Create a ClaudeEngine instance."""
     mode_enum = {"ask": AgentMode.ASK, "edit": AgentMode.EDIT,
                  "agent": AgentMode.AGENT, "plan": AgentMode.PLAN}
     agent_mode = mode_enum.get(mode.lower(), AgentMode.AGENT)
@@ -660,8 +874,6 @@ def create_engine(
     else:
         engine = ClaudeEngine(mode=agent_mode, autopilot=autopilot,
                               workspace_root=workspace_root)
-
     if model:
         engine._model_id = model
-
     return engine

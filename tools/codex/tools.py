@@ -84,6 +84,14 @@ TOOLS = [
     {"type":"function","function":{"name":"memory_write","description":"Write to persistent JSON memory. Optional TTL, tags, auto-timestamps.","parameters":{"type":"object","properties":{"key":{"type":"string"},"value":{"type":"string"},"ttl_seconds":{"type":"integer","description":"0=permanent"},"tags":{"type":"array","items":{"type":"string"}}},"required":["key","value"]}}},
     # web_search — local HTTP fetch (replaces OpenAI's hosted search API)
     {"type":"function","function":{"name":"web_search","description":"Search the web via DuckDuckGo or fetch a URL. Returns page title, content, and URLs. Use for looking up documentation, APIs, or current information that isn't in your training data.","parameters":{"type":"object","properties":{"query":{"type":"string","description":"Search query OR full URL to fetch"},"max_results":{"type":"integer","description":"Max results, default: 3"},"search_mode":{"type":"string","description":"'auto' (default): detect URL vs search. 'url': force URL fetch. 'search': force web search."}},"required":["query"]}}},
+    # web_fetch — direct URL fetch (codex-rs web_fetch / grok web_fetch)
+    {"type":"function","function":{"name":"web_fetch","description":"Fetch the main content of a URL. Use for reading documentation pages, API references, or blog posts.","parameters":{"type":"object","properties":{"url":{"type":"string","description":"The URL to fetch"},"query":{"type":"string","description":"Optional content query to search for in the page"}},"required":["url"]}}},
+    # interrupt — turn interruption request
+    {"type":"function","function":{"name":"interrupt","description":"Request interruption of the current turn. The agent stops at the next safe point.","parameters":{"type":"object","properties":{"reason":{"type":"string","description":"Why the interruption is requested"}},"required":[]}}},
+    # plan mode — codex-rs collaboration Plan mode
+    {"type":"function","function":{"name":"enter_plan_mode","description":"Enter plan mode: only planning and read-only tools allowed until a plan is approved.","parameters":{"type":"object","properties":{"title":{"type":"string","description":"Plan title"}},"required":[]}}},
+    {"type":"function","function":{"name":"exit_plan_mode","description":"Exit plan mode and resume normal execution.","parameters":{"type":"object","properties":{},"required":[]}}},
+    {"type":"function","function":{"name":"get_plan_status","description":"Report whether plan mode is active and its title.","parameters":{"type":"object","properties":{},"required":[]}}},
 ]
 
 
@@ -594,6 +602,74 @@ def tool_web_search(query: str, max_results: int = 3, search_mode: str = "auto")
 # Tool Dispatch — the central dispatcher
 # ══════════════════════════════════════════════════════════════════════════════
 
+# ══════════════════════════════════════════════════════════════════════════════
+# Codex-rs extended tools — web fetch, interrupt, plan mode
+# ══════════════════════════════════════════════════════════════════════════════
+
+_PLAN_MODE_STATE = {"active": False, "entered_at": None}
+
+
+def tool_web_fetch(url: str, query: str = "") -> str:
+    """Fetch a URL's main content (codex-rs web_fetch / grok web_fetch).
+
+    Delegates to the grok WebFetchTool implementation through the tool
+    registry when available; falls back to the platform fetch helper.
+    """
+    import asyncio
+    try:
+        from tools.copilot.tool_registry import get_tool_registry
+        from tools.copilot.tool_base import ToolContext
+        reg = get_tool_registry()
+        ctx = ToolContext()
+        result = asyncio.run(reg.execute_tool(
+            "web_fetch", {"url": url, "query": query}, ctx))
+        return str(result)
+    except Exception as e:
+        logger.debug("web_fetch via registry failed (%s), fallback", e)
+    try:
+        from tools.web_utils import fetch_url
+        return str(fetch_url(url, query=query))
+    except Exception as e:
+        return f"[ERROR] Web fetch failed: {e}"
+
+
+def tool_interrupt(reason: str = "") -> str:
+    """Request turn interruption (codex-rs Ctrl+C / cancel semantics).
+
+    The engine checks this marker between tool rounds and aborts the
+    turn at the next safe point.
+    """
+    _PLAN_MODE_STATE["interrupted"] = True
+    _PLAN_MODE_STATE["interrupt_reason"] = reason
+    return (f"[INTERRUPT REQUESTED] {reason or 'Turn interruption'}. "
+            "The agent will stop at the next safe point.")
+
+
+def tool_enter_plan_mode(title: str = "Plan") -> str:
+    """Enter plan mode (codex-rs collaboration Plan mode)."""
+    import datetime as _dt
+    _PLAN_MODE_STATE["active"] = True
+    _PLAN_MODE_STATE["title"] = title
+    _PLAN_MODE_STATE["entered_at"] = _dt.datetime.now().isoformat()
+    return (f"[PLAN MODE] Entered plan mode: {title}. "
+            "Only planning and read-only tools are allowed; present a "
+            "plan for approval before executing edits.")
+
+
+def tool_exit_plan_mode() -> str:
+    """Exit plan mode (resume normal execution)."""
+    _PLAN_MODE_STATE["active"] = False
+    return "[PLAN MODE] Exited plan mode. Normal execution resumed."
+
+
+def tool_get_plan_status() -> str:
+    """The current plan-mode state."""
+    if not _PLAN_MODE_STATE.get("active"):
+        return "[PLAN MODE] Not in plan mode."
+    return (f"[PLAN MODE] Active: {_PLAN_MODE_STATE.get('title', 'Plan')} "
+            f"(entered {_PLAN_MODE_STATE.get('entered_at', '?')})")
+
+
 TOOL_MAP = {
     "shell_command":        tool_shell_command,
     "read_file":            tool_read_file,
@@ -614,6 +690,11 @@ TOOL_MAP = {
     "memory_read":          tool_memory_read,
     "memory_write":         tool_memory_write,
     "web_search":           tool_web_search,
+    "web_fetch":            tool_web_fetch,
+    "interrupt":            tool_interrupt,
+    "enter_plan_mode":      tool_enter_plan_mode,
+    "exit_plan_mode":       tool_exit_plan_mode,
+    "get_plan_status":      tool_get_plan_status,
 }
 
 

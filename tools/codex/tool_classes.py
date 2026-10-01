@@ -31,7 +31,8 @@ from tools.codex.tools import (
     tool_plan, tool_request_user_input,
     tool_spawn_agent, tool_wait_agent, tool_list_agents, tool_cancel_agent,
     tool_send_notification, tool_memory_read, tool_memory_write,
-    tool_web_search,
+    tool_web_search, tool_web_fetch, tool_interrupt,
+    tool_enter_plan_mode, tool_exit_plan_mode, tool_get_plan_status,
 )
 
 
@@ -285,7 +286,68 @@ class CodexSendNotificationTool(BaseTool):
             args.get("priority", 0), args.get("url", ""), args.get("sound", "")))
 
 
-# ── All Codex tool classes (19) ──────────────────────────────────────
+# ── Extended Codex tools (codex-rs: web fetch, interrupt, plan mode) ──
+
+class CodexWebFetchTool(WebTool):
+    tool_name = "web_fetch"
+    display_name = "Web Fetch"
+    tool_reference_name = "webFetch"
+    deferred = True
+    runs_in_workspace = False
+    tool_schema = _schema_for("web_fetch")
+
+    async def invoke(self, args: dict, ctx: ToolContext) -> ToolResult:
+        return ToolResult.ok(content=tool_web_fetch(
+            args.get("url", ""), args.get("query", "")))
+
+
+class CodexInterruptTool(BaseTool):
+    tool_name = "interrupt"
+    display_name = "Interrupt"
+    tool_reference_name = "interrupt"
+    tags = ["utility"]
+    tool_schema = _schema_for("interrupt")
+
+    async def invoke(self, args: dict, ctx: ToolContext) -> ToolResult:
+        return ToolResult.ok(content=tool_interrupt(
+            args.get("reason", "")))
+
+
+class CodexEnterPlanModeTool(ReadOnlyTool):
+    tool_name = "enter_plan_mode"
+    display_name = "Enter Plan Mode"
+    tool_reference_name = "enterPlanMode"
+    tags = ["plan"]
+    tool_schema = _schema_for("enter_plan_mode")
+
+    async def invoke(self, args: dict, ctx: ToolContext) -> ToolResult:
+        return ToolResult.ok(content=tool_enter_plan_mode(
+            args.get("title", "Plan")))
+
+
+class CodexExitPlanModeTool(ReadOnlyTool):
+    tool_name = "exit_plan_mode"
+    display_name = "Exit Plan Mode"
+    tool_reference_name = "exitPlanMode"
+    tags = ["plan"]
+    tool_schema = _schema_for("exit_plan_mode")
+
+    async def invoke(self, args: dict, ctx: ToolContext) -> ToolResult:
+        return ToolResult.ok(content=tool_exit_plan_mode())
+
+
+class CodexGetPlanStatusTool(ReadOnlyTool):
+    tool_name = "get_plan_status"
+    display_name = "Get Plan Status"
+    tool_reference_name = "getPlanStatus"
+    tags = ["plan"]
+    tool_schema = _schema_for("get_plan_status")
+
+    async def invoke(self, args: dict, ctx: ToolContext) -> ToolResult:
+        return ToolResult.ok(content=tool_get_plan_status())
+
+
+# ── All Codex tool classes (24) ──────────────────────────────────────
 
 CODEX_TOOL_CLASSES = [
     CodexReadFileTool, CodexListDirectoryTool, CodexSearchFilesTool,
@@ -296,4 +358,7 @@ CODEX_TOOL_CLASSES = [
     CodexPlanTool, CodexRequestUserInputTool,
     CodexSpawnAgentTool, CodexWaitAgentTool, CodexCancelAgentTool,
     CodexWebSearchTool, CodexSendNotificationTool,
+    CodexWebFetchTool, CodexInterruptTool,
+    CodexEnterPlanModeTool, CodexExitPlanModeTool,
+    CodexGetPlanStatusTool,
 ]

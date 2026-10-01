@@ -65,11 +65,12 @@ def register_all_grok_tools() -> int:
     ])
 
     # ── Media Tools ────────────────────────────────────────────────
-    from .media_tools import ImageGenTool, ImageEditTool, DeployAppTool
+    from .media_tools import ImageGenTool, ImageEditTool, DeployAppTool, VideoGenTool
     reg.register_many([
         ImageGenTool(),
         ImageEditTool(),
         DeployAppTool(),
+        VideoGenTool(),
     ])
 
     # ── Web Fetch Tool ────────────────────────────────────────────
@@ -80,7 +81,22 @@ def register_all_grok_tools() -> int:
     from .lsp_tool import LspTool
     reg.register(LspTool())
 
-    total = 16
+    # ── grok-build architecture tools ─────────────────────────────
+    from .memory_tools import MemorySearchTool, MemoryGetTool
+    reg.register_many([MemorySearchTool(), MemoryGetTool()])
+
+    from .subagent_message_tool import SendSubagentMessageTool
+    reg.register(SendSubagentMessageTool())
+
+    from .workflow_tool import WorkflowTool
+    reg.register(WorkflowTool())
+
+    from .use_tool import SearchToolTool, UseToolTool
+    reg.register_many([SearchToolTool(), UseToolTool()])
+
+    total = 23
     _REGISTERED = True
-    logger.info(f"Grok: {total} tools registered (plan, question, goal, scheduler, monitor, media, web_fetch, lsp)")
+    logger.info(f"Grok: {total} tools registered (plan, question, goal, "
+                f"scheduler, monitor, media, web_fetch, lsp, memory, "
+                f"subagent-message, workflow, search/use)")
     return total

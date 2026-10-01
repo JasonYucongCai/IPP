@@ -70,16 +70,17 @@ def provider_instance(model: str = "", **kwargs) -> Any:
     return DeepSeekProvider(model=model or None)
 
 
-def _provider_info(provider: Any) -> dict:
+def _provider_info(provider: Any, provider_id: str = PROVIDER_ID) -> dict:
     """Introspection for llms.deepseek."""
     from config import Config
     return {
-        "id": PROVIDER_ID,
-        "name": "DeepSeek V4",
-        "description": "DeepSeek V4 API (OpenAI-compatible endpoint, 1M context)",
+        "id": provider_id,
+        "name": "OpenAI" if provider_id == "openai" else "DeepSeek V4",
+        "description": "OpenAI-compatible chat completions",
         "model": getattr(provider, "model", Config.get_model()),
-        "available": True,
-        "models": Config.AVAILABLE_MODELS,
+        "available": bool(Config.get_provider_settings(provider_id)["api_key"]),
+        "models": ([{"id": Config.OPENAI_MODEL, "name": Config.OPENAI_MODEL}]
+               if provider_id == "openai" else Config.AVAILABLE_MODELS),
     }
 
 
@@ -102,18 +103,27 @@ def _serialize_completion(result: Any) -> dict:
 # Handler — the DeepSeek provider process realization (H of llms.deepseek)
 # ══════════════════════════════════════════════════════════════════════════════
 
-def _handler(payload: dict[str, Any], context: ExecutionContext) -> Any:
+def _handler(payload: dict[str, Any], context: ExecutionContext,
+             provider_id: str = PROVIDER_ID) -> Any:
     """Execute a DeepSeek provider operation under the IPP guardrail."""
     operation = (payload or {}).get("operation", "")
     data = (payload or {}).get("data", {}) or {}
-    provider = provider_instance(model=data.get("model", ""))
+    if operation in ("provider_info", "list_models"):
+        from types import SimpleNamespace
+        from config import Config
+        settings = Config.get_provider_settings(provider_id)
+        provider_info = _provider_info(
+            SimpleNamespace(model=data.get("model") or settings["model"]), provider_id)
+        if operation == "provider_info":
+            return {"provider_info": provider_info}
+        return {"provider_id": provider_id,
+                "models": provider_info["models"]}
 
-    if operation == "provider_info":
-        return {"provider_info": _provider_info(provider)}
-
-    if operation == "list_models":
-        return {"provider_id": PROVIDER_ID,
-                "models": _provider_info(provider)["models"]}
+    if provider_id == "openai":
+        from LLMs.deepseek.provider import DeepSeekProvider
+        provider = DeepSeekProvider(model=data.get("model") or None, provider_id="openai")
+    else:
+        provider = provider_instance(model=data.get("model", ""))
 
     if operation == "create_completion":
         result = provider.create_completion(
@@ -122,7 +132,7 @@ def _handler(payload: dict[str, Any], context: ExecutionContext) -> Any:
             temperature=float(data.get("temperature", 0.3)),
             max_tokens=int(data.get("max_tokens", 4096)),
         )
-        return {"provider_id": PROVIDER_ID,
+        return {"provider_id": provider_id,
                 "completion": _serialize_completion(result)}
 
     if operation == "create_completion_stream":
@@ -145,7 +155,7 @@ def _handler(payload: dict[str, Any], context: ExecutionContext) -> Any:
                 events.append({"kind": kind, "data": chunk})
         except StopIteration as e:
             result = e.value
-        return {"provider_id": PROVIDER_ID,
+        return {"provider_id": provider_id,
                 "events": events,
                 "content": "".join(content_parts),
                 "usage": {"total_tokens": usage_total},
@@ -154,7 +164,7 @@ def _handler(payload: dict[str, Any], context: ExecutionContext) -> Any:
 
     if operation == "switch_model":
         provider.switch_model(data.get("model", ""))
-        return {"provider_id": PROVIDER_ID,
+        return {"provider_id": provider_id,
                 "model": getattr(provider, "model", "")}
 
     raise ValueError(f"unknown provider operation: {operation!r}")

@@ -93,7 +93,7 @@ def _route(provider_id: str, payload: dict[str, Any],
     node = PROVIDER_NODES.get(provider_id, "")
     if not node:
         raise ValueError(f"unknown LLM provider: {provider_id!r} — "
-                         f"available: {sorted(PROVIDER_NODES)}")
+                         f"available: {sorted((*PROVIDER_NODES, 'openai'))}")
     result = get_registry().execute(node, payload, context)
     return result.output
 
@@ -108,6 +108,10 @@ def _handler(payload: dict[str, Any], context: ExecutionContext) -> Any:
     data = (payload or {}).get("data", {}) or {}
     provider_id = data.get("provider_id", "deepseek")
 
+    if provider_id == "openai" and operation in ROUTED_OPERATIONS:
+        from LLMs.deepseek.ipp_executor import _handler as completion_handler
+        return completion_handler(payload, context, provider_id="openai")
+
     if operation == "list_providers":
         providers = []
         for pid, node in PROVIDER_NODES.items():
@@ -117,6 +121,12 @@ def _handler(payload: dict[str, Any], context: ExecutionContext) -> Any:
                 providers.append(r.output["provider_info"])
             except Exception as e:  # pragma: no cover
                 logger.warning("provider_info for %s failed: %s", pid, e)
+        from config import Config
+        providers.append({"id": "openai", "name": "OpenAI",
+                          "description": "OpenAI-compatible chat completions",
+                          "model": Config.OPENAI_MODEL,
+                          "available": bool(Config.OPENAI_API_KEY),
+                          "models": [{"id": Config.OPENAI_MODEL, "name": Config.OPENAI_MODEL}]})
         return {"providers": providers}
 
     if operation in ROUTED_OPERATIONS:
@@ -134,10 +144,13 @@ def get_provider(provider_id: str = "deepseek", model: str = "", **kwargs):
 
     The provider folder owns construction; this function is pure routing.
     """
+    if provider_id == "openai":
+        from LLMs.deepseek.provider import DeepSeekProvider
+        return DeepSeekProvider(model=model or None, provider_id="openai")
     mod_name = PROVIDER_EXECUTOR_MODULES.get(provider_id, "")
     if not mod_name:
         raise ValueError(f"unknown LLM provider: {provider_id!r} — "
-                         f"available: {sorted(PROVIDER_EXECUTOR_MODULES)}")
+                         f"available: {sorted((*PROVIDER_EXECUTOR_MODULES, 'openai'))}")
     module = __import__(mod_name, fromlist=["provider_instance"])
     return module.provider_instance(model=model, **kwargs)
 
@@ -175,8 +188,11 @@ class IPPProvider:
     ChatCompletion-like result) is preserved exactly.
     """
 
-    def __init__(self, model: str = "", provider_id: str = "deepseek",
+    def __init__(self, model: str = "", provider_id: str = "",
                  **kwargs):
+        if not provider_id:
+            from config import Config
+            provider_id = Config.LLM_PROVIDER
         self.provider_id = provider_id
         self._provider = get_provider(provider_id, model=model, **kwargs)
         self.model = getattr(self._provider, "model", model or "")

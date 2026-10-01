@@ -41,3 +41,15 @@ from .memory_tools import (
     WebSearchTool, CurrentTimeTool, GetErrorsTool,
     ViewImageTool, RequestUserInputTool, SendNotificationTool,
 )
+
+
+# ── Registration side-effect ──────────────────────────────────────────
+# Importing tools.copilot registers the FULL mega-registry (copilot +
+# codex fallbacks + grok). Idempotent — register_all_tools() guards
+# with its own _REGISTERED flag.
+def _register_on_import():
+    from .register import register_all_tools
+    register_all_tools()
+
+
+_register_on_import()

@@ -52,7 +52,7 @@ from .tool_bridge import (
 )
 from .hooks import (
     ClaudeHookSystem, ClaudeHookRegistry, ClaudeHookRunner,
-    HookEvent, HookSpec, HookMatcher, HookDecision, HookResult,
+    HookEvent, HookSpec, HookMatcher, HookDecision, HookResult, IfMatcher,
 )
 from .commands import (
     ClaudeCommandRegistry, ClaudeCommand, create_default_registry,
@@ -62,6 +62,13 @@ from .memory_claude import (
     ClaudeMemorySystem, MemoryTier, MemoryEntry, MemoryConfig,
     CLAUDE_MD_FILENAME, load_claude_md, save_claude_md,
 )
+from .subagents import (
+    SubagentDefinition, SubagentRegistry, SubagentRuntime,
+    SubagentResult, SubagentRunConfig,
+)
+from .skills import Skill, SkillLoader
+from .transcript import TranscriptWriter, load_transcript_messages
+from .settings import (ClaudeSettings, ClaudeSettingsLoader, PermissionRule)
 
 __all__ = [
     # Engine
@@ -86,10 +93,20 @@ __all__ = [
     # Hooks
     "ClaudeHookSystem", "ClaudeHookRegistry", "ClaudeHookRunner",
     "HookEvent", "HookSpec", "HookMatcher", "HookDecision", "HookResult",
+    "IfMatcher",
     # Commands
     "ClaudeCommandRegistry", "ClaudeCommand", "create_default_registry",
     "parse_interjections", "strip_interjections",
     # Memory
     "ClaudeMemorySystem", "MemoryTier", "MemoryEntry", "MemoryConfig",
     "CLAUDE_MD_FILENAME", "load_claude_md", "save_claude_md",
+    # Sub-agents
+    "SubagentDefinition", "SubagentRegistry", "SubagentRuntime",
+    "SubagentResult", "SubagentRunConfig",
+    # Skills
+    "Skill", "SkillLoader",
+    # Transcript
+    "TranscriptWriter", "load_transcript_messages",
+    # Settings
+    "ClaudeSettings", "ClaudeSettingsLoader", "PermissionRule",
 ]

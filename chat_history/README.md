@@ -13,6 +13,7 @@ projects.py     ← ProjectManager: CRUD for projects and tasks
 scheduler.py    ← TaskScheduler: background job runner (5 schedule types)
 .codex/
   projects.json ← Project/task state (JSON)
+  conversations/ ← One JSON record per web conversation
   ...memory     ← AI memory store
 projects/       ← Project directories created here (e.g. projects/my-project/)
 ```
@@ -22,6 +23,7 @@ projects/       ← Project directories created here (e.g. projects/my-project/)
 | Class | Role |
 |-------|------|
 | `ProjectManager` | Singleton — creates/manages projects, their tasks, and global tasks. Persisted to `.codex/projects.json`. |
+| `ConversationStore` | Saves, lists, loads and deletes web chat transcripts and engine message state under `.codex/conversations/`. Accessible through `chat_history.persistence` (v0.2.8 guarded and audited). |
 | `TaskScheduler` | Background scheduler — supports interval, hourly, daily, weekly, and once schedule types. Each job runs the AI agent. |
 
 ## Public API
@@ -40,6 +42,10 @@ scheduler.set_agent_factory(lambda: CodexEngine())
 scheduler.add_task("daily-check", "check for errors", schedule_type="daily", time_str="09:00")
 scheduler.start()
 ```
+
+The web UI's History tab can resume a saved conversation under its original
+engine, even after a server restart. Only user/assistant transcript entries are
+sent to the browser; engine message state is used server-side for continuity.
 
 ## Schedule Types
 

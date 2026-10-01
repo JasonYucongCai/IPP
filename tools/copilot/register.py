@@ -141,11 +141,37 @@ def register_all_tools() -> int:
         SetArtifactRulesTool(), SetArtifactsTool(), TestFailureTool(),
     ])
 
+    # 1n. Workspace discovery tools (vscode-main / grok-build ports)
+    from .file_search import FileSearchTool, CodebaseSearchTool
+    from .create_file import CreateFileTool
+    from .run_subagent import (RunSubagentTool,
+                               GetModifiedFilesConfirmationTool,
+                               ResolveDebugEventDetailsTool)
+    _register_many_if_missing(reg, [
+        FileSearchTool(), CodebaseSearchTool(), CreateFileTool(),
+        RunSubagentTool(), GetModifiedFilesConfirmationTool(),
+        ResolveDebugEventDetailsTool(),
+    ])
+
     copilot_count = reg.tool_count
     logger.info(f"Copilot: {copilot_count} tools registered")
 
     # ═══════════════════════════════════════════════════════════════
-    # PHASE 2 — Codex fallback tools (only if no Copilot equivalent)
+    # PHASE 2 — Grok-specific tools (SpaceXAI grok-build port)
+    # Registered BEFORE the codex fallbacks so grok-owned tool names
+    # (plan mode, web_fetch, ...) win silently and the codex classes
+    # skip them via _register_if_missing.
+    # ═══════════════════════════════════════════════════════════════
+    try:
+        from tools.grok.register import register_all_grok_tools
+        grok_added = register_all_grok_tools()
+        if grok_added:
+            logger.info(f"Grok: {grok_added} tools registered")
+    except ImportError:
+        logger.debug("Grok tools not available")
+
+    # ═══════════════════════════════════════════════════════════════
+    # PHASE 3 — Codex fallback tools (only if no Copilot/Grok equivalent)
     # ═══════════════════════════════════════════════════════════════
     from tools.codex.tool_classes import CODEX_TOOL_CLASSES
     codex_added = 0
@@ -155,17 +181,6 @@ def register_all_tools() -> int:
             codex_added += 1
     if codex_added > 0:
         logger.info(f"Codex: {codex_added} fallback tools (no Copilot equivalent)")
-
-    # ═══════════════════════════════════════════════════════════════
-    # PHASE 3 — Grok-specific tools (SpaceXAI grok-build port)
-    # ═══════════════════════════════════════════════════════════════
-    try:
-        from tools.grok.register import register_all_grok_tools
-        grok_added = register_all_grok_tools()
-        if grok_added:
-            logger.info(f"Grok: {grok_added} tools registered")
-    except ImportError:
-        logger.debug("Grok tools not available")
 
     _REGISTERED = True
     total = reg.tool_count

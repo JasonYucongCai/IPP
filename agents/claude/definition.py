@@ -183,7 +183,7 @@ CLAUDE_TOOLSET_PRESETS: dict[str, list[str]] = {
         # Read
         "read_file", "list_directory", "view_image", "current_time", "get_errors",
         # Search
-        "grep_search", "search_files", "file_search",
+        "grep_search", "search_files", "file_search", "codebase_search",
         "github_repo", "github_text_search",
         # Edit
         "write_file", "create_file", "create_directory",
@@ -197,8 +197,10 @@ CLAUDE_TOOLSET_PRESETS: dict[str, list[str]] = {
         "enter_plan_mode", "exit_plan_mode", "get_plan_status",
         # Sub-Agent
         "spawn_agent", "wait_agent", "list_agents", "cancel_agent",
+        "run_subagent",
         # Memory
         "memory_read", "memory_write", "resolve_memory_file_uri",
+        "claude_memory_read", "claude_memory_write", "claude_memory_list",
         # Web
         "web_search", "web_fetch", "fetch_webpage",
         # Interaction
@@ -207,6 +209,13 @@ CLAUDE_TOOLSET_PRESETS: dict[str, list[str]] = {
         "send_notification", "install_extension",
         "run_vscode_command", "get_vscode_api",
         "session_store_sql",
+        "claude_grant_permission", "claude_revoke_permission",
+        "claude_list_permissions",
+        "vscode_get_modified_files_confirmation",
+        # Native Claude Code CLI tool names
+        "TodoWrite", "Task", "BashOutput", "KillShell", "KillTask",
+        "AgentOutput", "AskUserQuestion", "NotebookEdit", "WebFetch",
+        "WebSearch",
     ],
 
     # ── Explore (read-only analysis) ──────────────────────────────────
@@ -232,7 +241,7 @@ CLAUDE_TOOLSET_PRESETS: dict[str, list[str]] = {
     # ── Agent (default agent mode with all tools) ─────────────────────
     "claude-agent": [
         "read_file", "list_directory", "view_image", "current_time", "get_errors",
-        "grep_search", "search_files", "file_search",
+        "grep_search", "search_files", "file_search", "codebase_search",
         "github_repo", "github_text_search",
         "write_file", "create_file", "create_directory",
         "replace_string", "multi_replace_string",
@@ -241,10 +250,15 @@ CLAUDE_TOOLSET_PRESETS: dict[str, list[str]] = {
         "create_and_run_task", "get_task_output",
         "manage_todo_list", "task_complete",
         "spawn_agent", "wait_agent", "list_agents", "cancel_agent",
+        "run_subagent",
         "memory_read", "memory_write", "resolve_memory_file_uri",
+        "claude_memory_read", "claude_memory_write", "claude_memory_list",
         "web_search", "web_fetch", "fetch_webpage",
         "ask_user_question", "request_user_input",
         "send_notification",
+        "TodoWrite", "Task", "BashOutput", "KillShell", "KillTask",
+        "AgentOutput", "AskUserQuestion", "NotebookEdit", "WebFetch",
+        "WebSearch",
     ],
 
     # ── Edit (code editing focused) ───────────────────────────────────

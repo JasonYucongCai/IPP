@@ -213,13 +213,16 @@ TOOLSET_PRESETS: dict[str, list[str]] = {
         "enter_plan_mode", "exit_plan_mode",
         # Sub-agent
         "spawn_agent", "wait_agent", "list_agents", "cancel_agent",
+        "send_subagent_message",
         # Memory
-        "memory_read", "memory_write",
+        "memory_read", "memory_write", "memory_search", "memory_get",
         # Web
-        "web_search", "fetch_webpage", "github_repo", "github_text_search",
+        "web_search", "web_fetch", "fetch_webpage", "github_repo",
+        "github_text_search",
         # Grok-specific
         "ask_user_question", "update_goal",
         "scheduler_create", "scheduler_delete", "scheduler_list",
+        "workflow", "search_tool", "use_tool",
         # Utility
         "send_notification", "request_user_input",
         "get_vscode_api", "install_extension", "create_new_workspace",

@@ -70,6 +70,45 @@ from .commands import (
 )
 from .memory_dream import MemoryDream, DreamConfig, DreamResult
 
+# ── grok-build architecture modules (2026-08-28 port) ─────────────────
+from .token_estimation import (estimate_tokens, estimate_history_tokens,
+                               usage_percentage, exceeds_threshold,
+                               BYTES_PER_TOKEN, IMAGE_TOKEN_ESTIMATE)
+from .circuit_breaker import (CircuitBreaker, CircuitBreakerRegistry,
+                              CircuitState, Outcome, get_breaker_registry)
+from .input_policy import (InputPolicy, InputAuthority, TurnBoundary,
+                           InputAnalytics, CompactionClass, QueueVisibility,
+                           ShutdownPolicy, SyntheticReason,
+                           SyntheticUserMessage, Principal, Operation,
+                           OperationSet, DeliveryEnvelope)
+from .interjections import (InterjectionBuffer, PendingInterjection,
+                            frame_interjection, frame_interrupt,
+                            frame_user_query, LARGE_PROMPT_THRESHOLD)
+from .chat_state import (ChatState, ChatStateSnapshot, PruningConfig)
+from .tool_runtime import (ToolRunResult, ToolError, ToolErrorKind,
+                           ToolNotification, ToolProgressItem,
+                           ToolTerminalItem, StreamItemKind,
+                           cap_tool_output, run_tool_calls,
+                           lock_path_for_args, DEFAULT_TOOL_OUTPUT_BYTES,
+                           DEFAULT_TOOL_OUTPUT_CHARS)
+from .sampling import (SamplingEvent, SamplingEventKind, TransientRetryState,
+                       DoomLoopDetector)
+from .session_events import EventTracker, EventWriter, TurnPhase
+from .memory_files import (WorkspaceMemory, Observation, workspace_slug,
+                          workspace_hash, memory_home)
+from .hunk_tracker import (HunkTracker, HunkEntry, HunkAttribution,
+                           HunkAction, HunkState)
+from .session_persistence import (SessionStore, ActiveSessions)
+from .compaction_full import (CompactionDetail, CompactionConfig,
+                              SegmentArchive, TwoPassResult,
+                              apply_full_replace_compaction,
+                              select_turns_to_compact,
+                              is_degenerate_summary,
+                              append_reminder_block,
+                              render_segment_to_markdown,
+                              two_pass_prefire,
+                              SELF_SUMMARIZATION_PROMPT)
+
 
 __all__ = [
     # Engine
@@ -109,4 +148,33 @@ __all__ = [
     "parse_interjections", "strip_interjections", "extract_bash_blocks",
     # Memory Dream
     "MemoryDream", "DreamConfig", "DreamResult",
+    # grok-build architecture (2026-08-28 port)
+    "estimate_tokens", "estimate_history_tokens", "usage_percentage",
+    "exceeds_threshold", "BYTES_PER_TOKEN", "IMAGE_TOKEN_ESTIMATE",
+    "CircuitBreaker", "CircuitBreakerRegistry", "CircuitState", "Outcome",
+    "get_breaker_registry",
+    "InputPolicy", "InputAuthority", "TurnBoundary", "InputAnalytics",
+    "CompactionClass", "QueueVisibility", "ShutdownPolicy",
+    "SyntheticReason", "SyntheticUserMessage", "Principal", "Operation",
+    "OperationSet", "DeliveryEnvelope",
+    "InterjectionBuffer", "PendingInterjection", "frame_interjection",
+    "frame_interrupt", "frame_user_query", "LARGE_PROMPT_THRESHOLD",
+    "ChatState", "ChatStateSnapshot", "PruningConfig",
+    "ToolRunResult", "ToolError", "ToolErrorKind", "ToolNotification",
+    "ToolProgressItem", "ToolTerminalItem", "StreamItemKind",
+    "cap_tool_output", "run_tool_calls", "lock_path_for_args",
+    "DEFAULT_TOOL_OUTPUT_BYTES", "DEFAULT_TOOL_OUTPUT_CHARS",
+    "SamplingEvent", "SamplingEventKind", "TransientRetryState",
+    "DoomLoopDetector",
+    "EventTracker", "EventWriter", "TurnPhase",
+    "WorkspaceMemory", "Observation", "workspace_slug", "workspace_hash",
+    "memory_home",
+    "HunkTracker", "HunkEntry", "HunkAttribution", "HunkAction",
+    "HunkState",
+    "SessionStore", "ActiveSessions",
+    "CompactionDetail", "CompactionConfig", "SegmentArchive",
+    "TwoPassResult", "apply_full_replace_compaction",
+    "select_turns_to_compact", "is_degenerate_summary",
+    "append_reminder_block", "render_segment_to_markdown",
+    "two_pass_prefire", "SELF_SUMMARIZATION_PROMPT",
 ]

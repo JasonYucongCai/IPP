@@ -37,7 +37,7 @@ class DeepSeekProvider:
         )
     """
 
-    def __init__(self, model: str = None):
+    def __init__(self, model: str = None, provider_id: str = "deepseek"):
         """
         Initialize the DeepSeek client.
 
@@ -45,11 +45,11 @@ class DeepSeekProvider:
             model: Override the default model from Config (e.g. 'deepseek-v4-pro').
                    If None, uses Config.get_model() for runtime switching support.
         """
-        self._client = OpenAI(
-            api_key=Config.DEEPSEEK_API_KEY,
-            base_url=Config.DEEPSEEK_BASE_URL,
-        )
-        self.model = model or Config.get_model()
+        settings = Config.get_provider_settings(provider_id)
+        self.provider_id = provider_id
+        self._client = OpenAI(api_key=settings["api_key"], base_url=settings["base_url"])
+        self.model = model or (Config.get_model() if provider_id == Config.LLM_PROVIDER
+                               else settings["model"])
 
     # ══════════════════════════════════════════════════════════════════════
     # Model switching
@@ -122,13 +122,18 @@ class DeepSeekProvider:
         }
         if tools:
             api_kwargs["tools"] = tools
+        if self.provider_id == "openai":
+            api_kwargs["stream_options"] = {"include_usage": True}
+            if self.model.startswith(("o1", "o3", "o4", "gpt-5")):
+                api_kwargs.pop("temperature")
+                api_kwargs["max_completion_tokens"] = api_kwargs.pop("max_tokens")
 
         # Thinking/reasoning mode: enabled for ANY model (flash included) when
         # DEEPSEEK_THINKING is configured. Flash is non-thinking by default;
         # setting the effort (low/medium/high) turns on chain-of-thought,
         # which arrives via delta.reasoning_content and is forwarded as
         # ("thinking", ...) events for the foldable UI.
-        if Config.DEEPSEEK_THINKING:
+        if self.provider_id == "deepseek" and Config.DEEPSEEK_THINKING:
             api_kwargs["extra_body"] = {
                 "thinking": {"type": "enabled"},
                 "reasoning_effort": Config.DEEPSEEK_THINKING,
@@ -189,7 +194,7 @@ class DeepSeekProvider:
     @property
     def context_window(self) -> int:
         """Maximum context window for the current model."""
-        return 1_000_000  # DeepSeek V4: 1M tokens
+        return 1_000_000 if self.provider_id == "deepseek" else 128_000
 
 
 # ══════════════════════════════════════════════════════════════════════════════

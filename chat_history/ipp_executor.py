@@ -74,6 +74,20 @@ def _handler(payload: dict[str, Any], context: ExecutionContext) -> Any:
     operation = (payload or {}).get("operation", "")
     data = (payload or {}).get("data", {}) or {}
 
+    if operation in ("create_conversation", "save_conversation", "get_conversation",
+                     "list_conversations", "delete_conversation"):
+        from chat_history.conversations import get_conversation_store
+        store = get_conversation_store()
+        if operation == "create_conversation":
+            return {"conversation": store.create(data.get("engine_type", "copilot"))}
+        if operation == "save_conversation":
+            return {"conversation": store.save(data.get("conversation", {}))}
+        if operation == "get_conversation":
+            return {"conversation": store.load(data.get("id", ""))}
+        if operation == "list_conversations":
+            return {"conversations": store.list()}
+        return {"deleted": store.delete(data.get("id", ""))}
+
     # ── Projects ────────────────────────────────────────────────────────
     if operation == "create_project":
         return {"project": get_project_manager().create_project(

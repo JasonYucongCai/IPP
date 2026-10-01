@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Pluggable LLM provider that wraps the OpenAI SDK for DeepSeek's API. This module is the bridge between the agent engine and the AI model. It can be swapped for another provider (Claude, Gemini, etc.) by changing one import in the engine.
+Pluggable chat-completions provider that wraps the OpenAI SDK for both DeepSeek and OpenAI-compatible endpoints. `LLM_PROVIDER` in `LLMs/.env` selects the endpoint at runtime; the web UI's API tab edits these settings. DeepSeek thinking parameters are only sent to DeepSeek.
 
 ## Architecture
 

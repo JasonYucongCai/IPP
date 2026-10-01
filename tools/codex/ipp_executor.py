@@ -80,6 +80,41 @@ def _handler(payload: dict[str, Any], context: ExecutionContext) -> Any:
     preset = data.get("preset", DEFAULT_PRESET)
     allowed = _toolset_names(preset)
 
+    if operation in ("list_entries", "read_text", "write_text"):
+        from config import Config
+        from tools.codex.tools import tool_write_file
+        root = Config.WORKSPACE_ROOT.resolve()
+        relative = data.get("path", "")
+        if not isinstance(relative, str):
+            raise ValueError("Invalid workspace path")
+        path = (root / relative).resolve()
+        if not path.is_relative_to(root) or any(part.startswith(".") for part in path.relative_to(root).parts):
+            raise ValueError("Path is outside the visible workspace")
+        if operation == "list_entries":
+            if not path.is_dir():
+                raise ValueError("Not a directory")
+            entries = []
+            for entry in sorted(path.iterdir(), key=lambda item: (not item.is_dir(), item.name.lower())):
+                if entry.name.startswith(".") or not entry.resolve().is_relative_to(root):
+                    continue
+                entries.append({"name": entry.name,
+                                "path": entry.relative_to(root).as_posix(),
+                                "is_dir": entry.is_dir()})
+            return {"path": path.relative_to(root).as_posix() if path != root else "",
+                    "entries": entries}
+        if not path.is_file() or path.stat().st_size > 1_000_000:
+            raise ValueError("File is missing or too large for the editor")
+        if operation == "read_text":
+            return {"path": path.relative_to(root).as_posix(),
+                    "content": path.read_text(encoding="utf-8")}
+        content = data.get("content")
+        if not isinstance(content, str) or len(content.encode("utf-8")) > 1_000_000:
+            raise ValueError("Invalid file content")
+        result = tool_write_file(str(path), content)
+        if result.startswith("[ERROR]"):
+            raise ValueError("Could not save file")
+        return {"path": path.relative_to(root).as_posix(), "saved": True}
+
     if operation == "list_tools":
         return {"engine_id": ENGINE_ID, "preset": preset,
                 "tools": sorted(allowed), "count": len(allowed)}

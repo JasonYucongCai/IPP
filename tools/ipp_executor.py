@@ -92,16 +92,15 @@ _ENGINE_PRESETS: dict[str, dict[str, list[str]]] = {}
 def _ensure_registry():
     """Ensure the global ToolRegistry is populated (idempotent).
 
-    Tool registration is an import side-effect across the toolsets.
+    Tool registration is an import side-effect across the toolsets;
+    the full chain (copilot + codex fallbacks + grok + claude) runs
+    every time — each register_all_* call is individually idempotent.
     """
-    from tools.copilot.tool_registry import get_tool_registry
-    reg = get_tool_registry()
-    if reg.list_names():
-        return reg
     try:
-        import tools.copilot  # noqa: F401 — registers copilot tools
+        from tools.copilot.register import register_all_tools
+        register_all_tools()
     except Exception as e:  # pragma: no cover
-        logger.warning("tools.copilot import failed: %s", e)
+        logger.warning("copilot toolset registration failed: %s", e)
     try:
         from tools.claude.register import register_all_claude_tools
         register_all_claude_tools()
@@ -112,7 +111,8 @@ def _ensure_registry():
         register_all_grok_tools()
     except Exception as e:  # pragma: no cover
         logger.warning("grok toolset registration failed: %s", e)
-    return reg
+    from tools.copilot.tool_registry import get_tool_registry
+    return get_tool_registry()
 
 
 def get_tool_registry():
@@ -298,17 +298,29 @@ def _ownership() -> dict[str, str]:
     names = set(reg.list_names())
     from tools.codex import TOOL_MAP
     legacy = set(TOOL_MAP.keys())
-    # Grok-specific toolset names (grok/register + media/web/lsp)
+    # Grok-specific toolset names (grok/register + media/web/lsp +
+    # grok-build architecture tools)
     grok_names = {
         "enter_plan_mode", "exit_plan_mode", "get_plan_status",
         "ask_user_question", "update_goal", "get_goal_status",
         "scheduler_create", "scheduler_delete", "scheduler_list",
         "monitor_start", "monitor_check", "monitor_stop",
-        "image_gen", "image_edit", "deploy_app", "web_fetch", "lsp",
+        "image_gen", "image_edit", "video_gen", "deploy_app",
+        "web_fetch", "lsp",
+        "memory_search", "memory_get", "send_subagent_message",
+        "workflow", "search_tool", "use_tool",
+    }
+    # Claude-native tool names (claude-code CLI names)
+    claude_native_names = {
+        "TodoWrite", "Task", "BashOutput", "KillShell", "KillTask",
+        "AgentOutput", "AskUserQuestion", "NotebookEdit", "WebFetch",
+        "WebSearch",
     }
     ownership: dict[str, str] = {}
     for n in names:
         if n.startswith("claude_"):
+            ownership[n] = "tools.claude"
+        elif n in claude_native_names:
             ownership[n] = "tools.claude"
         elif n in legacy:
             ownership[n] = "tools.codex"
@@ -318,6 +330,8 @@ def _ownership() -> dict[str, str]:
             ownership[n] = "tools.copilot"
     for n in legacy:
         ownership.setdefault(n, "tools.codex")
+    for n in claude_native_names:
+        ownership.setdefault(n, "tools.claude")
     _OWNERSHIP_CACHE = ownership
     return ownership
 
@@ -337,6 +351,11 @@ def _handler(payload: dict[str, Any], context: ExecutionContext) -> Any:
     """Dispatch an MCP operation — routing to the toolset nodes."""
     operation = (payload or {}).get("operation", "")
     data = (payload or {}).get("data", {}) or {}
+
+    if operation in ("list_entries", "read_text", "write_text"):
+        from tools.codex.ipp_executor import register_ipp as register_codex
+        register_codex()
+        return _route("tools.codex", payload, context)
 
     if operation == "execute":
         name = data.get("tool_name", "")

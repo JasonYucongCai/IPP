@@ -2,36 +2,59 @@
 # Continuity Supplemental AI Safety License (HCASL) v0.2 - see
 # HCASL_License_v0.2.txt. HCASL conditions all AI-related use of this software.
 """
-Codex Agent — Production Engine (matching OpenAI Codex CLI v0.144.1 architecture)
+Codex Agent — Production Engine (Python port of the Codex CLI workflow loop)
 
-Architecture inspired by Rust codex-rs:
-  codex-core/src/client.rs        →  CodexEngine (ModelClient + SSE streaming)
-  codex-core/src/tools/           →  ToolDispatch (registry + orchestrator)
-  codex-core/src/tools/sandboxing →  ApprovalStore, SandboxAttempt
-  codex-core/src/tools/events.rs  →  ToolEventEmitter
-  codex-runtimes/                 →  ShellRuntime, ApplyPatchRuntime
+This module is the FACADE over the ported Rust control loop:
 
-Key production patterns:
-  • Thread-safe agent with per-turn tracking
-  • Streaming SSE response parsing
-  • Tool dispatch with pre/post hooks and telemetry
-  • Approval caching (session-scoped grants)
-  • Context compaction with token budgeting
-  • MCP client for external tool servers
-  • Structured error hierarchy
-  • LLM-agnostic: uses provider from LLMs/ package
+  codex-rs/core/src/session/turn.rs   →  agents/codex/turn.py    run_turn,
+                                          run_sampling_request,
+                                          try_run_sampling_request
+  codex-rs/core/src/session/          →  session.py, input_queue.py,
+                                          compact.py, budget.py, hooks.py,
+                                          context.py, world_state.py
+  codex-rs/core/src/tools/            →  router.py, approvals.py,
+                                          policy.py, diff_tracker.py
+  codex-rs/protocol + agent/status.rs →  events.py
+
+The engine keeps the pre-port public surface (chat, chat_stream,
+run_task, reset, load_mcp_server, tool_count, total_tokens_used) so
+the web UI, the CLI, agents.acp and the IPP executor keep working
+unchanged. Streaming is progressive: the turn runs on a worker thread
+(the Rust session is genuinely concurrent) and chat_stream drains the
+event queue.
+
+New control surface (Rust CodexThread):
+  steer(text)  — buffer steering for the running turn (drained between
+                 sampling requests)
+  abort()      — cancel the active turn (→ TurnAborted, status
+                 Interrupted)
+  status       — AgentStatus derived from emitted events
+  compact()    — manual compaction (CompactionReason::Manual)
 """
 
-import json, time, os, uuid, threading, enum, dataclasses, logging
-from datetime import datetime, timezone, timedelta
-from typing import Optional, Callable, Generator, Any
-from dataclasses import dataclass, field
-from pathlib import Path
-from collections import OrderedDict
+import logging
+import os
+import queue
+import threading
+from typing import Any, Callable, Generator, Optional
 
 from config import Config
 from LLMs.ipp_executor import IPPProvider
-from tools.codex import TOOLS, TOOL_MAP, execute_tool
+from tools.codex import TOOLS
+
+from agents.codex.budget import TokenBudget
+from agents.codex.compact import (CompactionPhase, CompactionReason,
+                                  compact_history)
+from agents.codex.context import (CollaborationMode, FeatureFlags, ModeKind,
+                                  ModelInfo, TurnContext,
+                                  load_project_docs)
+from agents.codex.events import (AgentStatus, ApprovalDecision, ErrorEvent,
+                                 ToolCallEvent, TurnAbortedError,
+                                 TurnAbortedEvent)
+from agents.codex.policy import (PermissionProfile,
+                                 compatibility_sandbox_policy_for_permission_profile)
+from agents.codex.session import Session, SessionConfig
+from agents.codex.turn import run_turn
 
 logger = logging.getLogger("codex.engine")
 
@@ -103,439 +126,330 @@ Before tool calls, send brief preambles (8-12 words), building on prior context.
 """
 
 # ══════════════════════════════════════════════════════════════════════════════
-# Data Types
+# TurnRunner — runs the turn loop on a worker thread; chat_stream drains it
 # ══════════════════════════════════════════════════════════════════════════════
 
-class ApprovalDecision(enum.Enum):
-    APPROVED = "approved"
-    APPROVED_FOR_SESSION = "approved_for_session"
-    DENIED = "denied"
-    PENDING = "pending"
+class TurnRunner:
+    """Threaded driver of turn.run_turn with a queue-backed event stream."""
 
-@dataclass
-class ToolCallEvent:
-    type: str  # "tool_call" | "tool_result" | "text" | "done" | "error" | "compaction" | "start" | "approval"
-    tool: Optional[str] = None
-    args: Optional[dict] = None
-    content: Optional[str] = None
-    rounds: Optional[int] = None
-    usage: Optional[dict] = None
-    timestamp: Optional[str] = None
-    error: Optional[str] = None
-    decision: Optional[ApprovalDecision] = None
+    _STOP = object()
 
-@dataclass
-class TurnContext:
-    """Per-turn state, analogous to Rust TurnContext."""
-    turn_id: str = field(default_factory=lambda: str(uuid.uuid4())[:8])
-    started_at: float = field(default_factory=time.time)
-    tools_called: list = field(default_factory=list)
-    tokens_used: int = 0
-    approvals: OrderedDict = field(default_factory=OrderedDict)
+    def __init__(self, session: Session, turn: TurnContext,
+                 input_items: list, summarizer: Optional[Callable] = None):
+        self._session = session
+        self._turn = turn
+        self._input = input_items
+        self._summarizer = summarizer
+        self._queue: "queue.Queue[Any]" = queue.Queue()
+        self._error: Optional[Exception] = None
+        self._aborted = False
+
+    # ── emission (called from the turn thread) ───────────────────────────
+
+    def emit(self, event: ToolCallEvent) -> None:
+        self._queue.put(event)
+
+    # ── turn thread ──────────────────────────────────────────────────────
+
+    def run(self) -> None:
+        session, turn = self._session, self._turn
+        try:
+            session.set_event_sink(self.emit)
+            run_turn(session, turn, self._input, self.emit,
+                     summarizer=self._summarizer)
+        except TurnAbortedError as e:
+            self._aborted = True
+            session.emit(TurnAbortedEvent(
+                turn_id=turn.turn_id, reason=e.reason))
+        except Exception as e:
+            self._error = e
+            logger.exception("turn crashed")
+            session.emit(ErrorEvent(message=str(e)))
+        finally:
+            try:
+                if session.diff_tracker is not None:
+                    session.emit(
+                        session.diff_tracker.turn_diff_event(turn.turn_id))
+                turn.timing.complete_turn()
+            finally:
+                session.set_event_sink(None)
+                self._queue.put(self._STOP)
+
+    # ── stream (called from the request thread) ──────────────────────────
+
+    def events(self) -> Generator[ToolCallEvent, None, None]:
+        while True:
+            event = self._queue.get()
+            if event is self._STOP:
+                if self._error is not None and not self._aborted:
+                    raise self._error
+                return
+            yield event
+
 
 # ══════════════════════════════════════════════════════════════════════════════
-# CodexEngine — Production Agent Loop
+# CodexEngine — facade over the ported workflow control loop
 # ══════════════════════════════════════════════════════════════════════════════
 
 class CodexEngine:
-    """
-    Production-grade AI agent matching Rust Codex CLI's ModelClient architecture.
+    """Production engine matching the Codex CLI workflow control loop.
 
-    Features:
-      • LLM-agnostic — delegates to a provider from the LLMs/ package
-      • Per-turn tracking with TurnContext
-      • Session-scoped approval caching (ApprovalStore pattern)
-      • Context window management with auto-compaction
-      • Tool dispatch with pre/post hooks
-      • MCP client support (JSON-RPC stdio)
-      • Configurable retry and timeout
+    The agentic loop is NOT reimplemented here — it lives in
+    agents/codex/turn.py (port of session/turn.rs). This class wires
+    the Session, owns the system prompt / provider, and adapts the
+    threaded event stream to the UI's generator contract.
     """
 
-    # ── Constants ────────────────────────────────────────────────────────
+    # ── Constants (token budget shape) ──────────────────────────────────
     MAX_TOOL_ROUNDS: int = 15
-    COMPACT_THRESHOLD: int = 200_000  # Compact when <200K tokens remain
+    COMPACT_THRESHOLD: int = 200_000  # compact when <200K tokens remain
     MAX_CONTEXT: int = 1_000_000      # DeepSeek V4 1M context
-    TRUNCATE_OLD_TOOL_CHARS: int = 300  # Truncate old tool results
-    CURRENT_ROUND_MAX_RESULT_CHARS: int = 20_000  # Full result for current round
+    TRUNCATE_OLD_TOOL_CHARS: int = 300
+    CURRENT_ROUND_MAX_RESULT_CHARS: int = 20_000
 
-    def __init__(self, model: str = None, tools: list = None):
-        """
-        Initialize the Codex engine.
+    def __init__(self, model: str = None, tools: list = None, *,
+                 approval_policy: Any = None,
+                 approval_handler: Optional[Callable] = None,
+                 mode: str = "agent",
+                 workspace_root: str = "",
+                 provider: Any = None,
+                 max_tool_rounds: Optional[int] = None,
+                 parallel_tool_calls: bool = False,
+                 permission_profile: Any = PermissionProfile.FullTrust,
+                 auto_compact: bool = True,
+                 summarizer: Optional[Callable] = None,
+                 ):
+        """Initialize the Codex engine.
 
         Args:
             model: DeepSeek model ID (default from Config)
             tools: Tool definitions (default from tools.codex.tools.TOOLS)
+            approval_policy: AskForApproval policy (default OnRequest)
+            approval_handler: blocking callback(AskForApprovalEvent,
+                key=...) → ReviewDecision for interactive prompting
+            mode: agent | ask | plan | edit (collaboration mode)
+            provider: injected LLM provider (default IPPProvider — every
+                call runs through the llms.api guardrail)
         """
-        self.llm = IPPProvider(model=model)  # IPP-backed: every call via llms.api guardrail
+        self.llm = provider or IPPProvider(model=model)
         self.model = self.llm.model
-        self._tools = tools or TOOLS  # Tool definitions for API
-
-        # Session state
-        self.messages: list[dict] = []           # Conversation history
-        self._session_approvals: OrderedDict = OrderedDict()  # Session-scoped grant cache
-        self._session_tokens: int = 0            # Total tokens used this session
-        self._turn: Optional[TurnContext] = None  # Current turn context
-
-        # MCP state
-        self._mcp_tools: list = []
+        self._tools = tools or TOOLS
+        self._summarizer = summarizer
         self._mcp_processes: dict = {}
+        self.mode = mode
+        self._verbose = True
+        self._temperature = Config.TEMPERATURE
+        self._max_tokens = Config.MAX_TOKENS
 
-        # Configuration
-        self._verbose: bool = True
-        self._temperature: float = Config.TEMPERATURE
-        self._max_tokens: int = Config.MAX_TOKENS
+        config = SessionConfig(
+            model=self.model,
+            approval_policy=approval_policy,
+            permission_profile=permission_profile,
+            workspace_root=workspace_root,
+            parallel_tool_calls=parallel_tool_calls,
+        )
+        self._session = Session(
+            provider=self.llm,
+            config=config,
+            system_prompt=CODEX_SYSTEM_PROMPT,
+            approval_handler=approval_handler,
+            max_tool_rounds=max_tool_rounds or self.MAX_TOOL_ROUNDS,
+        )
+        self._session.temperature = self._temperature
+        self._session.max_tokens = self._max_tokens
+        self._session.time_reminders = True
+        self._session.token_budget = TokenBudget(
+            full_context_window=self.MAX_CONTEXT,
+            max_output_tokens=self._max_tokens,
+            auto_compact_scope_limit=self.MAX_CONTEXT - self.COMPACT_THRESHOLD,
+        )
+        if not auto_compact:
+            self._session.token_budget.auto_compact_scope_limit = \
+                self.MAX_CONTEXT
 
     # ══════════════════════════════════════════════════════════════════════
-    # Properties
+    # Properties (pre-port surface kept)
     # ══════════════════════════════════════════════════════════════════════
 
     @property
-    def tool_count(self) -> int:
-        """Number of registered tools (for UI display)."""
-        return len(self._tools) + len(self._mcp_tools)
+    def messages(self) -> list:
+        return self._session.messages
 
     @property
     def total_tokens_used(self) -> int:
-        """Total tokens consumed this session."""
-        return self._session_tokens
+        return self._session.total_tokens_used
+
+    @property
+    def tool_count(self) -> int:
+        return len(self._tools) + len(self._session._mcp_tools)
+
+    @property
+    def status(self) -> AgentStatus:
+        return self._session.status
+
+    @property
+    def _mcp_tools(self) -> list:
+        return self._session._mcp_tools
+
+    @_mcp_tools.setter
+    def _mcp_tools(self, value: list) -> None:
+        self._session._mcp_tools = list(value or [])
+
+    @property
+    def session(self) -> Session:
+        """The underlying Session (advanced control surface)."""
+        return self._session
 
     # ══════════════════════════════════════════════════════════════════════
-    # Public API
+    # Control surface (CodexThread port)
+    # ══════════════════════════════════════════════════════════════════════
+
+    def steer(self, content: str) -> None:
+        """Steer the running turn — drained between sampling requests."""
+        self._session.steer(content)
+
+    def abort(self) -> None:
+        """Interrupt the active turn (status → Interrupted)."""
+        self._session.abort()
+
+    def compact(self, keep_last: int = 10):
+        """Manual compaction (CompactionReason::Manual)."""
+        return compact_history(
+            self._session,
+            reason=CompactionReason.Manual,
+            phase=CompactionPhase.Manual,
+            keep_last=keep_last,
+            summarizer=self._summarizer)
+
+    # ══════════════════════════════════════════════════════════════════════
+    # Public API (pre-port surface kept)
     # ══════════════════════════════════════════════════════════════════════
 
     def reset(self) -> None:
-        """Reset all session state for a fresh conversation."""
-        self.messages.clear()
-        self._session_approvals.clear()
-        self._session_tokens = 0
-        self._turn = None
+        """Reset session state for a fresh conversation."""
+        self._session.reset()
 
     def run_task(self, task: str, verbose: bool = True) -> str:
-        """Run a single task with fresh state. Returns final text."""
+        """Run a single task with fresh state. Returns the final text."""
         self.reset()
-        for event in self.chat_stream(task):
-            if event.type == "text":
-                return event.content
-        return ""
+        return self.chat(task, verbose=verbose)
 
     def chat(self, message: str, verbose: bool = True) -> str:
-        """Send message, run agentic loop, return final text."""
+        """Send a message, run the agentic loop, return the final text."""
         self._verbose = verbose
+        final_text = ""
         for event in self.chat_stream(message):
             if event.type == "text":
-                return event.content
-        return ""
-
-    # ══════════════════════════════════════════════════════════════════════
-    # Core Agentic Loop — matches Rust ModelClient::stream()
-    # ══════════════════════════════════════════════════════════════════════
+                final_text += (event.content or "")
+        return final_text
 
     def chat_stream(self, user_message: str) -> Generator[ToolCallEvent, None, None]:
+        """Run the full workflow control loop, yielding ToolCallEvents.
+
+        The turn loop (agents.codex.turn.run_turn — the port of
+        session/turn.rs) runs on a worker thread; this generator drains
+        its event queue progressively for the UI's SSE stream.
         """
-        Run the full agentic loop, yielding ToolCallEvents.
+        session = self._session
 
-        Flow (matching Rust):
-          1. Add system prompt on first message
-          2. Truncate old tool results (compaction pre-pass)
-          3. Add user message
-          4. Loop: call LLM → parse response → dispatch tools → repeat
-          5. Auto-compact if context exceeds threshold
-          6. Cache approvals per session
-        """
-        # ── Initialize ─────────────────────────────────────────────────
-        if not self.messages:
-            self.messages.append({
-                "role": "system",
-                "content": CODEX_SYSTEM_PROMPT
-            })
+        # System prompt + project docs (Rust base instructions) on first use
+        if not session.messages:
+            self._seed_system_message()
 
-        # Create fresh turn context
-        self._turn = TurnContext()
+        turn = self._new_turn()
+        session.turn = turn
+        # Stale steering from a finished turn must not leak into this one
+        session.input_queue.clear_pending()
 
-        # Pre-truncate old tool results to save context
-        self._truncate_old_tool_results()
-
-        # Add the user message
-        self.messages.append({"role": "user", "content": user_message})
-
-        yield ToolCallEvent(
-            type="start",
-            timestamp=datetime.now(timezone.utc).isoformat(),
-            content=f"Turn {self._turn.turn_id} started"
-        )
-
-        # ── Agentic Loop ───────────────────────────────────────────────
-        for round_num in range(1, self.MAX_TOOL_ROUNDS + 1):
-            # Auto-compact if context is tight
-            if self._context_remaining() < self.COMPACT_THRESHOLD:
-                summary = self._compact_context()
-                yield ToolCallEvent(type="compaction", content=summary)
-
-            # Build all tools (core + MCP)
-            all_tools = list(self._tools) + self._get_mcp_tool_definitions()
-
-            # ── Call the LLM (streaming — yields text progressively) ──
-            try:
-                stream = self.llm.create_completion_stream(
-                    messages=self.messages,
-                    tools=all_tools,
-                    temperature=self._temperature,
-                    max_tokens=self._max_tokens,
-                )
-                msg = None
-                stream_usage = 0
-                try:
-                    while True:
-                        kind, data = next(stream)
-                        if kind == "text":
-                            yield ToolCallEvent(type="text", content=data)
-                        elif kind == "thinking":
-                            yield ToolCallEvent(type="thinking", content=data)
-                        elif kind == "usage":
-                            stream_usage = data
-                except StopIteration as e:
-                    msg = e.value
-                if msg is not None and msg.usage is None and stream_usage > 0:
-                    msg._usage_total = stream_usage
-            except Exception as e:
-                logger.error(f"LLM call failed in round {round_num}: {e}")
-                yield ToolCallEvent(type="error", error=str(e))
-                return
-
-            choice = msg.choices[0] if msg else None
-            if choice is None:
-                yield ToolCallEvent(type="error", error="LLM returned empty response")
-                return
-
-            choice_msg = choice.message
-
-            # Track token usage
-            if msg.usage:
-                self._session_tokens += msg.usage.total_tokens
-                self._turn.tokens_used += msg.usage.total_tokens
-
-            # ── Check for tool calls ──────────────────────────────────
-            if choice_msg.tool_calls:
-                self._turn.tools_called.extend(
-                    tc.function.name for tc in choice_msg.tool_calls
-                )
-
-                # Record assistant message with tool_calls
-                self.messages.append({
-                    "role": "assistant",
-                    "content": choice_msg.content or "",
-                    "tool_calls": [
-                        {
-                            "id": tc.id,
-                            "type": "function",
-                            "function": {
-                                "name": tc.function.name,
-                                "arguments": tc.function.arguments,
-                            }
-                        }
-                        for tc in choice_msg.tool_calls
-                    ]
-                })
-
-                # Execute each tool call
-                for tc in choice_msg.tool_calls:
-                    tool_name = tc.function.name
-
-                    # Parse arguments
-                    try:
-                        args = json.loads(tc.function.arguments)
-                    except json.JSONDecodeError:
-                        args = {}
-
-                    # Emit tool_call event
-                    yield ToolCallEvent(
-                        type="tool_call",
-                        tool=tool_name,
-                        args=args,
-                        timestamp=datetime.now(timezone.utc).isoformat()
-                    )
-
-                    # ── Execute the tool — via tools.mcp IPP executor ──
-                    try:
-                        from ipp.api import execute as _ipp_execute
-                        _r = _ipp_execute("tools.mcp", {"operation": "execute",
-                                                        "data": {"tool_name": tool_name,
-                                                                 "arguments": args}})
-                        result = _r.output.get("result", "")
-                    except Exception as e:
-                        result = f"[ERROR] Tool execution failed: {e}"
-                        logger.error(f"Tool {tool_name} failed: {e}")
-
-                    # Cap for display — full result preserved up to the round cap
-                    display_result = (
-                        result[:self.CURRENT_ROUND_MAX_RESULT_CHARS]
-                        + ("..." if len(result) > self.CURRENT_ROUND_MAX_RESULT_CHARS else "")
-                    )
-
-                    # Emit tool_result event
-                    yield ToolCallEvent(
-                        type="tool_result",
-                        tool=tool_name,
-                        content=display_result,
-                        timestamp=datetime.now(timezone.utc).isoformat()
-                    )
-
-                    # Store result in conversation (capped for context efficiency)
-                    stored_result = (
-                        result[:self.CURRENT_ROUND_MAX_RESULT_CHARS]
-                        + (f"...[truncated]" if len(result) > self.CURRENT_ROUND_MAX_RESULT_CHARS else "")
-                    )
-                    self.messages.append({
-                        "role": "tool",
-                        "tool_call_id": tc.id,
-                        "content": stored_result,
-                    })
-
-                # Continue the loop — AI sees tool results and decides next action
-                continue
-
-            # ── Final text response (already streamed progressively) ──
-            reply = choice_msg.content or ""
-            self.messages.append({"role": "assistant", "content": reply})
-
-            usage_info = None
-            if msg.usage:
-                usage_info = {
-                    "in": msg.usage.prompt_tokens if hasattr(msg.usage, 'prompt_tokens') else 0,
-                    "out": msg.usage.completion_tokens if hasattr(msg.usage, 'completion_tokens') else 0,
-                    "total": msg.usage.total_tokens,
-                }
-
-            yield ToolCallEvent(
-                type="done",
-                rounds=round_num,
-                usage=usage_info,
-                timestamp=datetime.now(timezone.utc).isoformat()
-            )
-            return
-
-        # Exhausted all rounds
-        yield ToolCallEvent(
-            type="error",
-            error=f"Maximum tool rounds ({self.MAX_TOOL_ROUNDS}) reached without completion"
-        )
+        runner = TurnRunner(session, turn,
+                            [{"role": "user", "content": user_message}],
+                            summarizer=self._summarizer)
+        worker = threading.Thread(
+            target=runner.run, daemon=True,
+            name=f"codex-turn-{turn.turn_id}")
+        worker.start()
+        try:
+            for event in runner.events():
+                yield event
+        finally:
+            worker.join(timeout=2)
 
     # ══════════════════════════════════════════════════════════════════════
-    # Context Management — matches Rust compact.rs
+    # Turn construction
     # ══════════════════════════════════════════════════════════════════════
 
-    def _context_remaining(self) -> int:
-        """Estimate remaining tokens in the context window."""
-        total_chars = sum(
-            len(str(m.get("content", ""))) for m in self.messages
+    def _new_turn(self) -> TurnContext:
+        """Build the per-turn context snapshot (Rust TurnContext)."""
+        mode_map = {"ask": ModeKind.Ask, "edit": ModeKind.Edit,
+                    "agent": ModeKind.Agent, "plan": ModeKind.Plan}
+        mode = mode_map.get(str(self.mode).lower(), ModeKind.Agent)
+        cwd = os.getcwd()
+        profile = getattr(self._session.config, "permission_profile", None) \
+            or PermissionProfile.FullTrust
+        turn = TurnContext(
+            model_info=ModelInfo(
+                slug=self.model,
+                provider=getattr(self.llm, "provider_id", "deepseek"),
+                context_window=self.MAX_CONTEXT,
+                max_output_tokens=self._max_tokens),
+            approval_policy=self._session.approval_policy,
+            collaboration_mode=CollaborationMode(mode=mode),
+            cwd=cwd,
+            features=FeatureFlags(),
+            sandbox_policy=(
+                compatibility_sandbox_policy_for_permission_profile(
+                    profile, cwd)),
+            approvals=self._session.approvals,
         )
-        return max(0, self.MAX_CONTEXT - total_chars // 4)
+        turn.timing.begin_turn()
+        return turn
 
-    def _compact_context(self, keep_last: int = 10) -> str:
-        """
-        Compact old messages into a summary to free context space.
-        Matches Rust compact.rs: summarize older messages, keep recent ones.
-        """
-        if len(self.messages) <= keep_last + 4:
-            return "Context is small, no compaction needed"
-
-        sys_msg = self.messages[0] if self.messages[0]["role"] == "system" else None
-        recent = self.messages[-keep_last:]
-        old = self.messages[1:-keep_last] if sys_msg else self.messages[:-keep_last]
-
-        if len(old) < 3:
-            return "Too few old messages to compact"
-
-        # Build summary of old messages
-        parts = []
-        for m in old:
-            role = m["role"]
-            content = str(m.get("content", ""))[:200]
-
-            if role == "user":
-                parts.append(f"User asked: {content}")
-            elif role == "assistant" and m.get("tool_calls"):
-                tool_names = [tc["function"]["name"] for tc in m["tool_calls"]]
-                parts.append(f"Agent used: {', '.join(tool_names)}")
-            elif role == "tool":
-                parts.append(f"Tool result: {content[:80]}")
-            elif role == "assistant":
-                parts.append(f"Agent said: {content[:100]}")
-
-        summary = (
-            f"[CONTEXT COMPACTED: {len(old)} messages summarized] "
-            + " | ".join(parts[-25:])
-        )
-
-        # Rebuild messages
-        new_messages = []
-        if sys_msg:
-            new_messages.append({
-                "role": "system",
-                "content": sys_msg["content"] + "\n\n" + summary
-            })
-        else:
-            new_messages.append({"role": "system", "content": summary})
-        new_messages.extend(recent)
-
-        old_count = len(self.messages)
-        self.messages = new_messages
-
-        logger.info(f"Context compacted: {old_count} → {len(new_messages)} messages")
-        return f"Compacted {old_count} → {len(new_messages)} messages"
-
-    def _truncate_old_tool_results(self) -> None:
-        """Truncate old tool results to save context (matches Rust behavior)."""
-        for i, msg in enumerate(self.messages):
-            if msg["role"] == "tool" and i < len(self.messages) - 4:
-                content = str(msg.get("content", ""))
-                if len(content) > self.TRUNCATE_OLD_TOOL_CHARS:
-                    self.messages[i]["content"] = (
-                        content[:self.TRUNCATE_OLD_TOOL_CHARS] + "...[old]"
-                    )
-
-    # ══════════════════════════════════════════════════════════════════════
-    # Approval Cache — matches Rust ApprovalStore
-    # ══════════════════════════════════════════════════════════════════════
-
-    def _get_cached_approval(self, key: str) -> Optional[ApprovalDecision]:
-        """Check session-scoped approval cache."""
-        return self._session_approvals.get(key)
-
-    def _set_approval(self, key: str, decision: ApprovalDecision) -> None:
-        """Cache an approval decision for this session."""
-        self._session_approvals[key] = decision
+    def _seed_system_message(self) -> None:
+        """System prompt + AGENTS.md project docs (Rust base instructions)."""
+        docs = load_project_docs(
+            self._session.config.workspace_root or os.getcwd())
+        content = CODEX_SYSTEM_PROMPT
+        if docs:
+            content += "\n\n" + docs
+        # Ground the tool count — models hallucinate this otherwise.
+        content += (f"\n\nYou have access to exactly {len(self._tools)} tools. "
+                    f"For simple conversational questions, answer directly "
+                    f"without calling tools.")
+        self._session.messages.append({"role": "system", "content": content})
 
     # ══════════════════════════════════════════════════════════════════════
     # MCP (Model Context Protocol) Client — matches Rust codex_mcp
     # ══════════════════════════════════════════════════════════════════════
 
-    def load_mcp_server(self, name: str, command: str = None, env: dict = None) -> dict:
-        """
-        Connect to an MCP server via stdio and register its tools.
+    def load_mcp_server(self, name: str, command: str = None,
+                        env: dict = None) -> dict:
+        """Connect to an MCP server via stdio and register its tools.
 
-        Implements JSON-RPC 2.0: initialize → tools/list → register handlers.
-        Tools are prefixed as mcp__{server}__{tool_name} and auto-registered.
+        Implements JSON-RPC 2.0: initialize → tools/list → register.
+        Tools are prefixed mcp__{server}__{tool_name} and become part
+        of the router's advertised tool set.
         """
         from mcp.client import MCPClient
         return MCPClient.connect_and_register(self, name, command, env)
 
     def _get_mcp_tool_definitions(self) -> list:
-        """Get tool definitions from all connected MCP servers."""
+        """Tool definitions of all connected MCP servers."""
         definitions = []
         for tool in self._mcp_tools:
             definitions.append({
                 "type": "function",
                 "function": {
                     "name": tool["full_name"],
-                    "description": tool.get("description", f"MCP tool: {tool['name']}"),
-                    "parameters": tool.get("input_schema", {"type": "object", "properties": {}}),
+                    "description": tool.get("description",
+                                            f"MCP tool: {tool['name']}"),
+                    "parameters": tool.get("input_schema",
+                                           {"type": "object", "properties": {}}),
                 }
             })
         return definitions
 
     def _register_mcp_tool_handler(self, server_name: str, tool_name: str,
-                                    full_name: str, process) -> None:
+                                   full_name: str, process) -> None:
         """Register an MCP tool handler in the global TOOL_MAP."""
         import json as _json, time as _time
 
@@ -546,11 +460,13 @@ class CodexEngine:
                 "jsonrpc": "2.0", "id": 99, "method": "tools/call",
                 "params": {"name": tool_name, "arguments": kwargs}
             }) + "\n"
-            process.stdin.write(call_req); process.stdin.flush()
+            process.stdin.write(call_req)
+            process.stdin.flush()
             deadline = _time.time() + 30
             while _time.time() < deadline:
                 line = process.stdout.readline()
-                if not line: break
+                if not line:
+                    break
                 try:
                     d = _json.loads(line)
                     if d.get("id") == 99:
@@ -560,10 +476,14 @@ class CodexEngine:
                             for c in contents
                             if c.get("type") == "text"
                         ) or _json.dumps(d.get("result", {}))
-                except:
+                except Exception:
                     continue
             return "[ERROR] MCP tool call timed out (30s)"
 
-        # Register in the global TOOL_MAP so execute_tool can find it
         from tools import TOOL_MAP as _tool_map
         _tool_map[full_name] = handler
+
+    def __repr__(self) -> str:  # pragma: no cover
+        return (f"CodexEngine(model={self.model!r}, "
+                f"status={self.status.value}, "
+                f"tools={self.tool_count})")

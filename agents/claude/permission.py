@@ -174,6 +174,39 @@ class ClaudePermissionChecker:
         self._session_grants: dict[str, PermissionDecision] = {}
         self._deny_list: set[str] = set()
         self._allow_list: set[str] = set()
+        self._settings = None   # ClaudeSettings with permission rules
+
+    # ── settings.json rules (real Claude Code precedence) ──────────
+
+    def load_settings_rules(self, settings) -> None:
+        """Attach parsed .claude/settings.json permission rules.
+
+        Rule precedence (the real Claude Code):
+        explicit deny > explicit allow > ask > mode table.
+        """
+        self._settings = settings
+
+    def _settings_decision(self, tool_name: str,
+                           args: dict) -> Optional[PermissionResult]:
+        if self._settings is None:
+            return None
+        verdict = self._settings.check(tool_name, args)
+        if verdict is None:
+            return None
+        if verdict == "deny":
+            return PermissionResult(
+                PermissionDecision.DENY,
+                f"settings.json deny rule matches '{tool_name}'",
+                tool_name)
+        if verdict == "allow":
+            return PermissionResult(
+                PermissionDecision.ALLOW,
+                f"settings.json allow rule matches '{tool_name}'",
+                tool_name)
+        return PermissionResult(
+            PermissionDecision.ASK,
+            f"settings.json ask rule matches '{tool_name}'",
+            tool_name)
 
     # ── Main check ───────────────────────────────────────────────────
 
@@ -188,6 +221,22 @@ class ClaudePermissionChecker:
             PermissionResult with the decision.
         """
         args = args or {}
+
+        # ── settings.json rules (strongest signal — real precedence) ─
+        settings_decision = self._settings_decision(tool_name, args)
+        if settings_decision is not None:
+            if settings_decision.decision == PermissionDecision.ALLOW:
+                return settings_decision
+            if settings_decision.decision == PermissionDecision.DENY:
+                return settings_decision
+            # ASK from settings: surface it as ASK unless mode auto-denies
+            if self.mode in (PermissionMode.ASK, PermissionMode.PLAN):
+                return PermissionResult(
+                    PermissionDecision.DENY,
+                    (f"Mode {self.mode.value} blocks '{tool_name}' "
+                     "(settings rule asked)"),
+                    tool_name)
+            return settings_decision
 
         # ── Explicit deny list (strongest signal) ────────────────────
         if tool_name in self._deny_list:

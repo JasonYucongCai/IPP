@@ -195,3 +195,57 @@ class DeployAppTool(BaseTool):
             ),
             metadata={"platform": platform, "command": deploy_cmd},
         )
+
+
+class VideoGenTool(BaseTool):
+    """Generate a video from a text description (grok-build video_gen).
+
+    Stub — video generation requires a configured API key for a
+    service like xAI Video or similar.
+    """
+
+    tool_name = "video_gen"
+    display_name = "Generate Video"
+    tool_reference_name = "videoGen"
+    deferred = True
+
+    tool_schema = {
+        "type": "object",
+        "properties": {
+            "prompt": {
+                "type": "string",
+                "description": "Detailed description of the video to generate.",
+            },
+            "duration_seconds": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 60,
+                "description": "Desired duration in seconds. Default 5.",
+            },
+            "aspect_ratio": {
+                "type": "string",
+                "enum": ["16:9", "9:16", "1:1"],
+                "description": "Video aspect ratio. Default 16:9.",
+            },
+        },
+        "required": ["prompt"],
+    }
+
+    async def invoke(self, args: dict, ctx: ToolContext) -> ToolResult:
+        prompt = args.get("prompt", "")
+        duration = args.get("duration_seconds", 5)
+        ratio = args.get("aspect_ratio", "16:9")
+
+        return ToolResult.ok(
+            content=(
+                f"# 🎬 Video Generation\n\n"
+                f"**Prompt**: {prompt}\n"
+                f"**Duration**: {duration}s\n"
+                f"**Aspect ratio**: {ratio}\n\n"
+                f"Video generation requires a configured API key for a "
+                f"service like xAI Video. This tool is currently a stub "
+                f"explaining availability."
+            ),
+            metadata={"prompt": prompt, "duration": duration,
+                      "aspect_ratio": ratio, "status": "not_configured"},
+        )

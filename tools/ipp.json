@@ -11,7 +11,7 @@
           "core_flow": {
             "payload": {
               "type": "object",
-              "description": "Tool directive: {operation, data}. operation ∈ {list_tools, tool_defs, tool_info, execute, catalog, list_engines_toolsets, reset}. data carries {tool_name, arguments, engine_id, preset, model_id, workspace_root}."
+              "description": "Tool directive: {operation, data}. operation includes list_tools, tool_defs, tool_info, execute, catalog, list_entries, read_text, write_text, list_engines_toolsets and reset. data carries {tool_name, arguments, path, content, engine_id, preset, model_id, workspace_root}."
             },
             "metadata": {
               "content_type": "application/json",

@@ -25,7 +25,41 @@
 #panel-tabs button{flex:1;padding:7px;background:none;border:none;color:var(--text-dim);font-family:var(--mono);font-size:11px;cursor:pointer;border-bottom:2px solid transparent}
 #panel-tabs button:hover{color:var(--text);background:var(--bg-hover)}
 #panel-tabs button.active{color:var(--cyan);border-bottom-color:var(--cyan)}
+#panel-tabs{overflow-x:auto}
+#panel-tabs button{flex:1 0 auto;white-space:nowrap}
 #panel-body{flex:1;overflow-y:auto;padding:10px}
+.provider-form{display:grid;gap:10px;font-family:var(--mono);font-size:11px}
+.provider-form label{display:grid;gap:4px;color:var(--text-dim)}
+.provider-form input,.provider-form select{width:100%;min-width:0;padding:7px 8px;background:var(--bg);border:1px solid var(--border);border-radius:var(--radius);color:var(--text);font:inherit}
+.provider-form input:focus,.provider-form select:focus{outline:1px solid var(--cyan)}
+.provider-form .provider-actions{display:flex;gap:8px}
+.provider-form button{padding:7px 10px;background:var(--bg);border:1px solid var(--border);border-radius:var(--radius);color:var(--text);font:inherit;cursor:pointer}
+.provider-form button.primary{background:var(--cyan);border-color:var(--cyan);color:var(--bg);font-weight:700}
+#providerStatus{color:var(--text-dim);min-height:18px;overflow-wrap:anywhere}
+.provider-row{display:block;width:100%;text-align:left;border:1px solid var(--border);border-radius:var(--radius);padding:10px;margin-bottom:7px;background:var(--bg);color:var(--text);cursor:pointer;font:11px/1.5 var(--mono)}
+.provider-row:hover,.provider-row:focus-visible{border-color:var(--cyan)}
+.provider-row strong{font-size:12px;color:var(--cyan)}
+.provider-row span{display:block;color:var(--text-dim);overflow-wrap:anywhere}
+.provider-row .provider-actions{display:flex;gap:8px;margin-top:8px}
+.provider-row .provider-actions button{padding:5px 9px;background:var(--bg-alt);border:1px solid var(--border);border-radius:var(--radius);color:var(--text);font:inherit;cursor:pointer}
+.provider-row .provider-actions button:disabled{opacity:.5;cursor:default}
+#providerDialog{margin:auto;width:min(520px,calc(100vw - 24px));max-height:calc(100vh - 24px);overflow:auto;padding:16px;border:1px solid var(--border);border-radius:var(--radius);background:var(--bg-alt);color:var(--text)}
+#providerDialog::backdrop{background:rgba(0,0,0,.72)}
+.dialog-title{display:flex;justify-content:space-between;align-items:center;gap:8px;font:13px var(--mono);margin-bottom:14px}
+.panel-action{background:none;border:1px solid var(--border);color:var(--cyan);font:11px var(--mono);padding:5px 8px;border-radius:var(--radius);cursor:pointer}
+.panel-action:disabled{opacity:.4;cursor:default}
+.file-toolbar{display:flex;align-items:center;gap:8px;margin:0 0 8px;min-width:0}
+.file-toolbar span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:11px var(--mono);color:var(--text-dim)}
+.file-entry{display:block;width:100%;text-align:left;border:0;background:none;color:var(--text);font:11px var(--mono);padding:7px;border-radius:3px;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.file-entry:hover,.file-entry:focus-visible{background:var(--bg-hover);color:var(--cyan)}
+#fileEditor{width:100%;min-height:320px;resize:vertical;background:var(--bg);border:1px solid var(--border);color:var(--text);font:11px/1.5 var(--mono);padding:8px;outline:none}
+#fileStatus,#toolStatus{font:11px var(--mono);color:var(--text-dim);white-space:pre-wrap;overflow-wrap:anywhere}
+.tool-details{border-top:1px solid var(--border);margin-top:12px;padding-top:8px;font:11px/1.5 var(--mono)}
+.tool-details h3{font-size:12px;color:var(--cyan);overflow-wrap:anywhere}
+.tool-details p{color:var(--text-dim);margin:5px 0}
+.tool-details textarea{width:100%;min-height:90px;resize:vertical;background:var(--bg);border:1px solid var(--border);color:var(--text);font:11px/1.5 var(--mono);padding:7px}
+.tool-details pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:220px;overflow:auto;margin:6px 0;color:var(--text-dim)}
+@media(max-width:720px){#topbar{flex-wrap:wrap;padding:6px 8px}#engine-tabs{overflow-x:auto;max-width:100%}#layout #panel.open{width:100vw}#panel-tabs button{flex:1 0 68px}#panel-body{padding:8px}#conversation{padding:10px}}
 .msg{display:flex;gap:10px;animation:fadeIn .2s;max-width:100%}
 .msg.user .bubble{background:var(--cyan-bg);border:1px solid rgba(42,161,152,0.15)}
 .msg.system{opacity:.7;justify-content:center}
@@ -130,20 +164,23 @@
   <span class="stats">tools <b id="topbarTools" style="color:var(--yellow)">—</b></span>
   <span class="stats">tokens <b id="topbarTokens" style="color:var(--text)">0</b></span>
   <span class="stats">turn <b id="topbarTurn" style="color:var(--text)">—</b></span>
+  <button class="toggle-panel" title="API settings" aria-label="API settings" onclick="openProviderSettings()">API Settings</button>
   <button class="toggle-panel" id="togglePanelBtn" onclick="togglePanel()">📋 Panel</button>
 </header>
 
 <div id="layout">
 <div id="chat-col">
   <div id="conversation">
-    <div class="msg assistant"><div class="avatar" style="background:var(--magenta-bg);color:var(--magenta)">C</div><div class="bubble"><strong>Codex</strong> — AI coding agent with 63 tools<br>Type <code>/help</code> for commands, <code>/engine</code> to switch engines.</div></div>
+    <div class="msg assistant"><div class="avatar" style="background:var(--magenta-bg);color:var(--magenta)">C</div><div class="bubble"><strong>Codex</strong> — AI coding agent<br>Type <code>/help</code> for commands, <code>/engine</code> to switch engines.</div></div>
   </div>
-  <div id="input-area"><textarea id="chatInput" placeholder="Send a message... (Enter to send)" rows="1"></textarea><button id="sendBtn" class="btn-send" onclick="sendChat()">↑</button></div>
+  <div id="input-area"><textarea id="chatInput" placeholder="Send a message... (Enter to send)" rows="1"></textarea><button id="sendBtn" class="btn-send" onclick="sendChat()">↑</button><button id="stopBtn" class="btn-send" onclick="stopChat()" title="Stop the agent" style="display:none;background:#5a2222;color:#ff9d9d">■</button></div>
   <div id="slash-popup"></div>
   <div id="statusbar"><span class="s-dot" id="statusDot"></span><span id="statusLabel">Ready</span></div>
 </div>
 <div id="panel">
   <div id="panel-tabs">
+    <button id="tabProviders" onclick="switchPanelTab('providers')">API Settings</button>
+    <button id="tabHistory" onclick="switchPanelTab('history')">History</button>
     <button id="tabFiles" class="active" onclick="switchPanelTab('files')">📁 Files</button>
     <button id="tabTools" onclick="switchPanelTab('tools')">🛠 Tools</button>
     <button id="tabEngines" onclick="switchPanelTab('engines')">⚙ Engines</button>
@@ -151,41 +188,79 @@
     <button id="tabReference" onclick="switchPanelTab('reference')">📚 Ref</button>
   </div>
   <div id="panel-body">
-    <div id="panelFiles"><div id="fileTree"><div class="empty-state">Loading...</div></div></div>
-    <div id="panelTools" style="display:none"><div class="section-title">TOOL CATALOG <span id="toolsTotalCount">—</span></div><div id="toolsCatalog"><div class="empty-state">Loading...</div></div></div>
+    <div id="panelFiles"><div class="file-toolbar"><button class="panel-action" id="fileBack" onclick="fileBack()" title="Parent directory">←</button><span id="filePath">Workspace</span></div><div id="fileTree"><div class="empty-state">Loading...</div></div><div id="fileEditView" style="display:none"><textarea id="fileEditor" spellcheck="false" aria-label="File contents"></textarea><div class="file-toolbar"><button class="panel-action" onclick="saveFile()">Save</button><button class="panel-action" onclick="closeFile()">Back to files</button></div></div><div id="fileStatus" role="status"></div></div>
+    <div id="panelTools" style="display:none"><div class="section-title">TOOL CATALOG <span id="toolsTotalCount">—</span></div><div id="toolsCatalog"><div class="empty-state">Loading...</div></div><div id="toolDetails" class="tool-details" style="display:none"><h3 id="toolName"></h3><p id="toolDescription"></p><pre id="toolSchema"></pre><label for="toolArguments">Arguments (JSON)</label><textarea id="toolArguments" spellcheck="false">{}</textarea><div class="file-toolbar"><button id="toolRun" class="panel-action" onclick="runSelectedTool()">Run</button><button class="panel-action" onclick="sendSelectedToolToChat()">Send to chat</button></div><pre id="toolStatus" role="status"></pre></div></div>
     <div id="panelEngines" style="display:none"><div class="section-title">AGENT ENGINES <span id="enginesCount">—</span></div><div id="enginesList"><div class="empty-state">Loading...</div></div></div>
     <div id="panelKnowledgeGraph" style="display:none"><div class="section-title">KNOWLEDGE GRAPH <span id="kgStats">—</span></div><input id="kgSearch" placeholder="Search graph..." onkeyup="if(event.key==='Enter')searchKG()" style="width:100%;background:var(--bg);border:1px solid var(--border);border-radius:var(--radius);color:var(--text);padding:6px 8px;font-family:var(--mono);font-size:11px;margin-bottom:6px;outline:none"><div id="kgContent"><div class="empty-state">Loading...</div></div></div>
     <div id="panelReference" style="display:none"><div class="section-title">REFERENCE PAPERS <span id="refStats">—</span></div><input id="refSearch" placeholder="Search papers..." onkeyup="if(event.key==='Enter')searchRef()" style="width:100%;background:var(--bg);border:1px solid var(--border);border-radius:var(--radius);color:var(--text);padding:6px 8px;font-family:var(--mono);font-size:11px;margin-bottom:6px;outline:none"><div id="refContent"><div class="empty-state">Loading...</div></div></div>
+    <div id="panelProviders" style="display:none"><div class="file-toolbar"><span class="section-title" style="flex:1">SAVED API PROFILES</span><button class="panel-action" onclick="openProviderDialog()">Add API</button></div><div id="providerAccounts"></div><div id="profileListStatus" role="status"></div></div>
+    <div id="panelHistory" style="display:none"><div class="file-toolbar"><button class="panel-action" onclick="newChat()">New chat</button><span id="historyStatus" role="status"></span></div><div id="historyList"></div></div>
   </div>
 </div>
 </div>
 
-<script>
-var S={isStreaming:!1,totalTokens:0,panelOpen:!1,currentEngine:"",currentModel:"",engines:[],sessionKey:"_default"};
-var SLASH=[{cmd:"/help",desc:"Show commands"},{cmd:"/reset",desc:"Clear history"},{cmd:"/config",desc:"Show config"},{cmd:"/engine",desc:"Switch engine"},{cmd:"/files",desc:"List files"},{cmd:"/read",desc:"Read file"},{cmd:"/kg",desc:"Open knowledge graph"},{cmd:"/ref",desc:"Open reference papers"}];
-var conv=document.getElementById("conversation"),inp=document.getElementById("chatInput"),sBtn=document.getElementById("sendBtn"),sPop=document.getElementById("slash-popup"),sDot=document.getElementById("statusDot"),sLab=document.getElementById("statusLabel"),mSel=document.getElementById("modelSelect"),eSel=document.getElementById("envSelect"),tToks=document.getElementById("topbarTokens"),panel=document.getElementById("panel");
+<dialog id="providerDialog" aria-label="API Settings"><div class="dialog-title"><strong id="providerDialogTitle">Add API</strong><button type="button" class="panel-action" onclick="document.getElementById('providerDialog').close()" title="Close settings" aria-label="Close settings">×</button></div><form id="providerForm" class="provider-form" onsubmit="saveProvider(event)">
+  <label>Profile name<input id="profileName" type="text" required maxlength="80" autocomplete="off"></label>
+  <label>Provider<select id="providerSelect" onchange="showProvider()"><option value="deepseek">DeepSeek</option><option value="openai">OpenAI</option></select></label>
+  <label>Protocol<select id="providerProtocol"><option value="chat_completions">OpenAI-compatible chat completions</option></select></label>
+  <label>Base URL<input id="providerUrl" type="url" required spellcheck="false" autocomplete="off"></label>
+  <label>Model<input id="providerModel" type="text" required spellcheck="false" autocomplete="off"></label>
+  <label>API key <span id="providerKeyHint"></span><input id="providerKey" type="password" spellcheck="false" autocomplete="new-password" placeholder="Leave blank to keep saved key"></label>
+  <div class="provider-actions"><button type="submit" class="primary">Save</button><button type="button" onclick="checkProvider()">Check saved key &amp; URL</button></div>
+  <div id="providerStatus" role="status" aria-live="polite"></div>
+</form></dialog>
 
-function init(){initEngineTabs();loadConfig();loadEnvs();loadFiles()}
+<script>
+var S={isStreaming:!1,totalTokens:0,panelOpen:!1,currentEngine:"",currentModel:"",engines:[],sessionKey:sessionStorage.getItem('codex_session_key')||'_default'};
+var SLASH=[{cmd:"/help",desc:"Show commands"},{cmd:"/reset",desc:"Clear history"},{cmd:"/config",desc:"Show config"},{cmd:"/engine",desc:"Switch engine"},{cmd:"/files",desc:"List files"},{cmd:"/read",desc:"Read file"},{cmd:"/kg",desc:"Open knowledge graph"},{cmd:"/ref",desc:"Open reference papers"}];
+var conv=document.getElementById("conversation"),inp=document.getElementById("chatInput"),sBtn=document.getElementById("sendBtn"),stopBtn=document.getElementById("stopBtn"),sPop=document.getElementById("slash-popup"),sDot=document.getElementById("statusDot"),sLab=document.getElementById("statusLabel"),mSel=document.getElementById("modelSelect"),eSel=document.getElementById("envSelect"),tToks=document.getElementById("topbarTokens"),panel=document.getElementById("panel");
+
+function init(){initEngineTabs();loadConfig();loadEnvs();loadFiles('');if(S.sessionKey!=='_default')openHistory(S.sessionKey)}
 init();
 
-function togglePanel(){S.panelOpen=!S.panelOpen;panel.classList.toggle("open",S.panelOpen);document.getElementById("togglePanelBtn").classList.toggle("active",S.panelOpen);if(S.panelOpen)loadFiles()}
-function switchPanelTab(t){var tabs={files:"panelFiles",tools:"panelTools",engines:"panelEngines",knowledgegraph:"panelKnowledgeGraph",reference:"panelReference"};var tabIds={files:"tabFiles",tools:"tabTools",engines:"tabEngines",knowledgegraph:"tabKnowledgeGraph",reference:"tabReference"};Object.keys(tabs).forEach(function(k){document.getElementById(tabs[k]).style.display=k===t?"":"none";document.getElementById(tabIds[k]).classList.toggle("active",k===t)});if(t==="files")loadFiles();if(t==="tools")loadTools();if(t==="engines")loadEngines();if(t==="knowledgegraph")loadKG();if(t==="reference")loadRef()}
+function togglePanel(){S.panelOpen=!S.panelOpen;panel.classList.toggle("open",S.panelOpen);document.getElementById("togglePanelBtn").classList.toggle("active",S.panelOpen);if(S.panelOpen&&document.getElementById('tabFiles').classList.contains('active')&&!openFilePath)loadFiles()}
+function switchPanelTab(t){var tabs={files:"panelFiles",tools:"panelTools",engines:"panelEngines",knowledgegraph:"panelKnowledgeGraph",reference:"panelReference",providers:"panelProviders",history:"panelHistory"};var tabIds={files:"tabFiles",tools:"tabTools",engines:"tabEngines",knowledgegraph:"tabKnowledgeGraph",reference:"tabReference",providers:"tabProviders",history:"tabHistory"};Object.keys(tabs).forEach(function(k){document.getElementById(tabs[k]).style.display=k===t?"":"none";document.getElementById(tabIds[k]).classList.toggle("active",k===t)});if(t==="files")loadFiles();if(t==="tools")loadTools();if(t==="engines")loadEngines();if(t==="knowledgegraph")loadKG();if(t==="reference")loadRef();if(t==="providers")loadProviders();if(t==="history")loadHistory()}
 
-function loadConfig(){fetch("/api/config").then(function(r){return r.json()}).then(function(d){S.currentModel=d.model;if(d.available_models)mSel.innerHTML=d.available_models.map(function(m){return'<option value="'+esc(m.id)+'"'+(m.id===d.model?' selected':'')+'>'+esc(m.name)+'</option>'}).join("");if(d.current_engine){S.currentEngine=d.current_engine;updateEngineUI(d.current_engine)}}).catch(console.error)}
+function loadHistory(){fetch('/api/history').then(function(r){return r.json()}).then(function(d){var list=document.getElementById('historyList');list.replaceChildren();(d.conversations||[]).forEach(function(item){var row=document.createElement('div');row.className='file-toolbar';var open=document.createElement('button');open.className='file-entry';open.textContent=item.title+' ('+item.engine_type+')';open.onclick=function(){openHistory(item.id)};var remove=document.createElement('button');remove.className='panel-action';remove.title='Delete conversation';remove.setAttribute('aria-label','Delete '+item.title);remove.textContent='×';remove.onclick=function(){deleteHistory(item.id)};row.append(open,remove);list.appendChild(row)});if(!d.conversations.length)list.textContent='No conversations yet'}).catch(function(){document.getElementById('historyStatus').textContent='History unavailable'})}
+function openHistory(id){if(S.isStreaming)return;fetch('/api/history/'+encodeURIComponent(id)).then(function(r){return r.json().then(function(d){if(!r.ok)throw Error(d.error||'Cannot open conversation');return d})}).then(function(d){S.sessionKey=d.id;sessionStorage.setItem('codex_session_key',d.id);S.currentEngine=d.engine_type;renderEngineTabs();updateEngineUI(d.engine_type);conv.replaceChildren();(d.messages||[]).forEach(function(message){if(message.role==='user'||message.role==='assistant')addMsg(message.role,message.content||'')});if(!d.messages.length)addSys('New chat');document.getElementById('historyStatus').textContent='';updStatus('Ready','green')}).catch(function(e){document.getElementById('historyStatus').textContent=e.message})}
+function newChat(engineType){if(S.isStreaming)return Promise.reject(Error('Wait for the current turn'));return fetch('/api/history',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({engine_type:engineType||S.currentEngine})}).then(function(r){return r.json().then(function(d){if(!r.ok)throw Error(d.error||'Cannot create chat');return d})}).then(function(d){S.sessionKey=d.id;sessionStorage.setItem('codex_session_key',d.id);conv.replaceChildren();S.totalTokens=0;tToks.textContent='0';updStatus('Ready','green');loadHistory();return d}).catch(function(e){document.getElementById('historyStatus').textContent=e.message;throw e})}
+function deleteHistory(id){if(S.isStreaming||!confirm('Delete this conversation?'))return;fetch('/api/history/'+encodeURIComponent(id),{method:'DELETE'}).then(function(r){if(!r.ok)throw Error('Delete failed');if(S.sessionKey===id){S.sessionKey='_default';sessionStorage.removeItem('codex_session_key');conv.replaceChildren()}loadHistory()}).catch(function(e){document.getElementById('historyStatus').textContent=e.message})}
+
+var profiles=[],activeProfileId='',editingProfileId='';
+function openProviderSettings(){if(!S.panelOpen)togglePanel();switchPanelTab('providers')}
+function loadProviders(){return fetch('/api/profiles').then(function(r){return r.json()}).then(function(d){profiles=d.profiles||[];activeProfileId=d.active_id;var list=document.getElementById('providerAccounts');list.replaceChildren();profiles.forEach(function(profile){var row=document.createElement('div'),title=document.createElement('strong'),details=document.createElement('span'),actions=document.createElement('div');row.className='provider-row';title.textContent=profile.name+' · '+(profile.provider==='openai'?'OpenAI':'DeepSeek')+(profile.id===activeProfileId?' · Active':'');details.textContent=(profile.key_configured?'Saved '+profile.key_hint:'No key saved')+' | '+profile.model+' | '+profile.base_url;actions.className='provider-actions';[['Use',function(){activateProfile(profile.id)},profile.id===activeProfileId],['Edit',function(){openProviderDialog(profile.id)},false],['Delete',function(){deleteProfile(profile.id)},profile.id===activeProfileId]].forEach(function(action){var button=document.createElement('button');button.textContent=action[0];button.onclick=action[1];button.disabled=action[2];actions.appendChild(button)});row.append(title,details,actions);list.appendChild(row)});if(!profiles.length)list.textContent='No saved APIs';return d}).catch(function(){document.getElementById('profileListStatus').textContent='Could not load API profiles'})}
+function openProviderDialog(id){var profile=profiles.find(function(item){return item.id===id});editingProfileId=profile?profile.id:'';document.getElementById('providerDialogTitle').textContent=profile?'Edit API':'Add API';document.getElementById('profileName').value=profile?profile.name:'';document.getElementById('providerSelect').value=profile?profile.provider:'deepseek';document.getElementById('providerSelect').disabled=!!profile;showProvider();var dialog=document.getElementById('providerDialog');if(!dialog.open)dialog.showModal()}
+function showProvider(){var profile=profiles.find(function(item){return item.id===editingProfileId}),provider=document.getElementById('providerSelect').value;document.getElementById('providerUrl').value=profile?profile.base_url:(provider==='openai'?'https://api.openai.com/v1':'https://api.deepseek.com');document.getElementById('providerModel').value=profile?profile.model:(provider==='openai'?'gpt-4o':'deepseek-v4-flash');document.getElementById('providerProtocol').value=profile?profile.protocol:'chat_completions';document.getElementById('providerKey').value='';document.getElementById('providerKeyHint').textContent=profile&&profile.key_configured?'Saved ('+profile.key_hint+') · leave blank to keep':'Enter a key to save this profile';document.getElementById('providerStatus').textContent=''}
+function saveProvider(event){event.preventDefault();var status=document.getElementById('providerStatus'),wasActive=editingProfileId===activeProfileId;var body={name:document.getElementById('profileName').value.trim(),provider:document.getElementById('providerSelect').value,protocol:document.getElementById('providerProtocol').value,base_url:document.getElementById('providerUrl').value.trim(),model:document.getElementById('providerModel').value.trim(),api_key:document.getElementById('providerKey').value.trim()};status.textContent='Saving...';fetch(editingProfileId?'/api/profiles/'+encodeURIComponent(editingProfileId):'/api/profiles',{method:editingProfileId?'PUT':'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}).then(function(r){return r.json().then(function(d){if(!r.ok)throw Error(d.error||'Save failed');return d})}).then(function(d){editingProfileId=d.id;document.getElementById('providerKey').value='';return loadProviders()}).then(function(){if(wasActive){loadConfig();return newChat().then(function(){status.textContent='Saved. New chat started.'})}status.textContent='Saved. Use this profile to switch APIs.'}).catch(function(e){status.textContent=e.message})}
+function activateProfile(id){if(S.isStreaming)return;var status=document.getElementById('profileListStatus');status.textContent='Switching...';fetch('/api/profiles/'+encodeURIComponent(id)+'/activate',{method:'POST'}).then(function(r){return r.json().then(function(d){if(!r.ok)throw Error(d.error||'Switch failed');return d})}).then(function(){return newChat()}).then(function(){loadConfig();return loadProviders()}).then(function(){status.textContent='Active API switched. New chat started.'}).catch(function(e){status.textContent=e.message})}
+function deleteProfile(id){if(!confirm('Delete this saved API profile?'))return;fetch('/api/profiles/'+encodeURIComponent(id),{method:'DELETE'}).then(function(r){return r.json().then(function(d){if(!r.ok)throw Error(d.error||'Delete failed');return d})}).then(function(){loadProviders()}).catch(function(e){document.getElementById('profileListStatus').textContent=e.message})}
+function checkProvider(){var status=document.getElementById('providerStatus');if(!editingProfileId){status.textContent='Save this API before checking it.';return}status.textContent='Checking saved connection...';fetch('/api/profiles/'+encodeURIComponent(editingProfileId)+'/check',{method:'POST'}).then(function(r){return r.json().then(function(d){status.textContent=d.message||d.error||'Check failed'})}).catch(function(){status.textContent='Connection check failed'})}
+
+function loadConfig(){fetch('/api/config?session_key='+encodeURIComponent(S.sessionKey)).then(function(r){return r.json()}).then(function(d){S.currentModel=d.model;if(d.available_models)mSel.innerHTML=d.available_models.map(function(m){return'<option value="'+esc(m.id)+'"'+(m.id===d.model?' selected':'')+'>'+esc(m.name)+'</option>'}).join("");if(d.current_engine){if(S.sessionKey==='_default'||!S.currentEngine)S.currentEngine=d.current_engine;updateEngineUI(S.currentEngine)}}).catch(console.error)}
 function onModelChange(){mSel.style.color=mSel.value!==S.currentModel?"var(--yellow)":"var(--cyan)"}
 function switchModel(){var id=mSel.value;if(id===S.currentModel)return;fetch("/api/model",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({model:id})}).then(function(r){return r.json()}).then(function(d){S.currentModel=d.active;mSel.value=d.active;mSel.style.color="var(--cyan)"})}
 function loadEnvs(){fetch("/api/env").then(function(r){return r.json()}).then(function(d){if(d.environments)eSel.innerHTML=d.environments.map(function(e){return'<option value="'+esc(e.id)+'"'+(e.active?' selected':'')+'>'+esc(e.name)+'</option>'}).join("")}).catch(console.error)}
 function onEnvChange(){}
 function switchEnv(){fetch("/api/env",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({env:eSel.value})})}
 
-function loadFiles(s){var u=s?"/api/files?path="+encodeURIComponent(s):"/api/files";fetch(u).then(function(r){return r.json()}).then(function(d){var el=document.getElementById("fileTree");el.innerHTML=(d.result||"Empty").split("\\n").map(function(l){return'<div class="tool-row">'+esc(l)+'</div>'}).join("")||'<div class="empty-state">Empty</div>'})}
+var fileDirectory='',openFilePath='';
+function fileBack(){if(openFilePath){closeFile();return}if(fileDirectory)loadFiles(fileDirectory.split('/').slice(0,-1).join('/'))}
+function loadFiles(path){var directory=path===undefined?fileDirectory:path;fetch('/api/files?path='+encodeURIComponent(directory)).then(function(r){return r.json().then(function(d){if(!r.ok)throw Error(d.error||'Directory unavailable');return d})}).then(function(d){fileDirectory=d.path||'';openFilePath='';document.getElementById('fileEditView').style.display='none';document.getElementById('fileTree').style.display='';document.getElementById('filePath').textContent=fileDirectory||'Workspace';document.getElementById('fileBack').disabled=!fileDirectory;document.getElementById('fileStatus').textContent='';var tree=document.getElementById('fileTree');tree.replaceChildren();(d.entries||[]).forEach(function(entry){var button=document.createElement('button');button.className='file-entry';button.textContent=(entry.is_dir?'📁 ':'📄 ')+entry.name;button.title=entry.path;button.onclick=function(){if(entry.is_dir)loadFiles(entry.path);else openFile(entry.path)};tree.appendChild(button)});if(!d.entries.length)tree.textContent='Empty directory'}).catch(function(e){document.getElementById('fileStatus').textContent=e.message})}
+function openFile(path){fetch('/api/file/read',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({path:path})}).then(function(r){return r.json().then(function(d){if(!r.ok)throw Error(d.error||'Cannot open file');return d})}).then(function(d){openFilePath=d.path;document.getElementById('fileTree').style.display='none';document.getElementById('fileEditView').style.display='';document.getElementById('filePath').textContent=d.path;document.getElementById('fileBack').disabled=false;document.getElementById('fileEditor').value=d.content;document.getElementById('fileStatus').textContent=''}).catch(function(e){document.getElementById('fileStatus').textContent=e.message})}
+function closeFile(){openFilePath='';loadFiles(fileDirectory)}
+function saveFile(){if(!openFilePath)return;var status=document.getElementById('fileStatus');status.textContent='Saving...';fetch('/api/file/write',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({path:openFilePath,content:document.getElementById('fileEditor').value})}).then(function(r){return r.json().then(function(d){if(!r.ok)throw Error(d.error||'Save failed');return d})}).then(function(){status.textContent='Saved'}).catch(function(e){status.textContent=e.message})}
 
-function initEngineTabs(){fetch("/api/engine").then(function(r){return r.json()}).then(function(d){S.engines=d.engines||[];S.currentEngine=d.current||(S.engines.length?S.engines[0].id:"");renderEngineTabs();updateEngineUI(S.currentEngine)})}
+function initEngineTabs(){fetch('/api/engine?session_key='+encodeURIComponent(S.sessionKey)).then(function(r){return r.json()}).then(function(d){S.engines=d.engines||[];if(S.sessionKey==='_default'||!S.currentEngine)S.currentEngine=d.current||(S.engines.length?S.engines[0].id:'');renderEngineTabs();updateEngineUI(S.currentEngine)})}
 function renderEngineTabs(){document.getElementById("engine-tabs").innerHTML=S.engines.map(function(e){return'<button class="eng-tab'+(e.id===S.currentEngine?" active":"")+'" onclick="switchEngine(\''+esc(e.id)+'\')">'+esc(e.icon)+' '+esc(e.name)+'</button>'}).join("")}
 function updateEngineUI(eid){var e=S.engines.find(function(x){return x.id===eid})||{};document.getElementById("topbarBrand").textContent=e.name||"Codex";document.getElementById("topbarTools").textContent=e.tool_count||"?"}
-function switchEngine(eid){if(eid===S.currentEngine)return;addSys("Switching to "+eid+"...");fetch("/api/engine",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({engine_type:eid})}).then(function(r){return r.json()}).then(function(d){if(d.error)return;S.currentEngine=d.current;S.totalTokens=0;updateEngineUI(d.current);document.getElementById("topbarTokens").textContent="0";conv.innerHTML="";addMsg("assistant",d.message+" ("+d.tool_count+" tools). What would you like to work on?");updStatus("Ready ("+d.current+")","green");initEngineTabs()})}
+function switchEngine(eid){if(eid===S.currentEngine||S.isStreaming)return;newChat(eid).then(function(d){return fetch('/api/engine',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({engine_type:eid,session_key:d.id})})}).then(function(r){return r.json()}).then(function(d){if(d.error)throw Error(d.error);S.currentEngine=d.current;updateEngineUI(d.current);renderEngineTabs();addSys('New '+d.current+' chat')}).catch(function(e){addSys(e.message)})}
 
-function loadTools(){var el=document.getElementById("toolsCatalog"),tc=document.getElementById("toolsTotalCount");fetch("/api/tools").then(function(r){return r.json()}).then(function(d){tc.textContent=d.total||0;var g=d.groups||{};el.innerHTML=Object.keys(g).sort().map(function(k){return'<div class="cat-label">'+k+' ('+g[k].length+')</div>'+g[k].map(function(t){return'<div class="tool-row"><span class="tl-cat '+(CAT_COLORS[t.category]||"other")+'"></span>'+esc(t.display||t.name)+(t.deferred?' <span class="tl-deferred">def</span>':'')+'</div>'}).join("")}).join("")||'<div class="empty-state">No tools</div>'})}
+var selectedTool='',runnableTools=['current_time','read_file','list_directory'];
+function loadTools(){var el=document.getElementById('toolsCatalog'),tc=document.getElementById('toolsTotalCount');fetch('/api/tools').then(function(r){return r.json()}).then(function(d){tc.textContent=d.total||0;el.replaceChildren();Object.keys(d.groups||{}).sort().forEach(function(group){var label=document.createElement('div');label.className='cat-label';label.textContent=group+' ('+d.groups[group].length+')';el.appendChild(label);d.groups[group].forEach(function(tool){var button=document.createElement('button');button.className='file-entry';button.textContent=tool.display||tool.name;button.title=tool.name;button.onclick=function(){selectTool(tool.name)};el.appendChild(button)})})}).catch(function(){el.textContent='Could not load tools'})}
+function selectTool(name){fetch('/api/tools/'+encodeURIComponent(name)).then(function(r){return r.json().then(function(d){if(!r.ok)throw Error(d.error||'Tool unavailable');return d})}).then(function(d){selectedTool=name;document.getElementById('toolDetails').style.display='';document.getElementById('toolName').textContent=name;document.getElementById('toolDescription').textContent=d.description||'';document.getElementById('toolSchema').textContent=JSON.stringify(d.parameters||{},null,2);document.getElementById('toolArguments').value='{}';document.getElementById('toolRun').style.display=runnableTools.includes(name)?'':'none';document.getElementById('toolStatus').textContent='';document.getElementById('toolDetails').scrollIntoView({block:'nearest'})}).catch(function(e){document.getElementById('toolStatus').textContent=e.message})}
+function toolArgs(){var args=JSON.parse(document.getElementById('toolArguments').value);if(!args||Array.isArray(args)||typeof args!=='object')throw Error('Arguments must be a JSON object');return args}
+function runSelectedTool(){var status=document.getElementById('toolStatus'),args;try{args=toolArgs()}catch(e){status.textContent=e.message;return}status.textContent='Running...';fetch('/api/tools/run',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({tool_name:selectedTool,arguments:args})}).then(function(r){return r.json().then(function(d){if(!r.ok)throw Error(d.error||'Tool failed');return d})}).then(function(d){status.textContent=String(d.result||'(no result)')}).catch(function(e){status.textContent=e.message})}
+function sendSelectedToolToChat(){var args;try{args=toolArgs()}catch(e){document.getElementById('toolStatus').textContent=e.message;return}inp.value='Use the '+selectedTool+' tool with these arguments: '+JSON.stringify(args);inp.focus()}
 var CAT_COLORS={read:'read',edit:'edit',exec:'exec',search:'search',memory:'memory',plan:'other',sub_agent:'exec',other:'other'};
 
 function loadEngines(){var el=document.getElementById("enginesList");fetch("/api/engine").then(function(r){return r.json()}).then(function(d){document.getElementById("enginesCount").textContent=(d.engines||[]).length;el.innerHTML=(d.engines||[]).map(function(e){return'<div class="eng-card'+(e.id===d.current?" active":"")+'"><div class="eng-card-header"><span class="eng-card-icon">'+esc(e.icon||"")+'</span><span class="eng-card-name">'+esc(e.name)+'</span>'+(e.id===d.current?'<span class="eng-card-badge active-badge">ACTIVE</span>':'')+'</div><div class="eng-card-desc">'+esc(e.description||"")+'</div><div class="eng-card-meta"><span>'+esc(e.tool_count||"?")+' tools</span></div><div class="eng-card-actions"><button class="primary" onclick="switchEngine(\''+esc(e.id)+'\')">Switch</button></div></div>'}).join("")||'<div class="empty-state">No engines</div>'})}
@@ -219,7 +294,7 @@ var parts=text.split(/\s+/),cmd=parts[0].toLowerCase();
 if(cmd==='/help'){addSys(SLASH.map(function(s){return s.cmd+' - '+s.desc}).join('\n'));inp.value='';return}
 if(cmd==='/reset'){fetch('/api/reset',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({session_key:S.sessionKey||'_default'})});conv.innerHTML='';addMsg('assistant','Cleared. What now?');updStatus('Ready','green');inp.value='';return}
 if(cmd==='/config'){fetch('/api/config').then(function(r){return r.json()}).then(function(d){addSys('Model: '+d.model+'\nWorkspace: '+d.workspace)});inp.value='';return}
-if(cmd==='/read'&&parts[1]){fetch('/api/file/read',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({path:parts.slice(1).join(' ')})}).then(function(r){return r.json()}).then(function(d){addSys(d.result||'(empty)')});inp.value='';return}
+if(cmd==='/read'&&parts[1]){fetch('/api/file/read',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({path:parts.slice(1).join(' ')})}).then(function(r){return r.json()}).then(function(d){addSys(d.content||d.error||'(empty)')});inp.value='';return}
 if(cmd==='/files'){if(!S.panelOpen)togglePanel();switchPanelTab('files');inp.value='';return}
 if(cmd==='/engine'&&parts[1]){switchEngine(parts[1].toLowerCase());inp.value='';return}
 if(cmd==='/kg'){if(!S.panelOpen)togglePanel();switchPanelTab('knowledgegraph');inp.value='';return}
@@ -229,6 +304,7 @@ inp.value='';inp.style.height='auto';
 addMsg('user',text);
 sBtn.classList.add('loading');sBtn.disabled=!0;
 S.isStreaming=!0;
+stopBtn.style.display='';
 updStatus('Working...','warn');
 var td=addTyping();
 var st=null;
@@ -288,9 +364,13 @@ tToks.textContent=S.totalTokens.toLocaleString();
 }else if(d.type==='error'){
 if(!st){if(td){td.remove();td=null;}st=createStreamBubble();}
 if(st.textBuf){st.final.innerHTML=renderMd(st.textBuf);st.textBuf='';if(st.msgEl){st.msgEl.remove();st.msgEl=null;st.counts.msgs--;}}
-st.final.className='final-answer error';
-st.final.innerHTML+='<br>ERROR: '+esc(d.error||'');
-updStatus('Error','red');
+if(/interrupt/i.test(d.error||'')){st.final.className='final-answer';st.final.innerHTML+='<br><span style="color:var(--yellow)">⏹ Interrupted</span>';updStatus('Interrupted','warn');}
+else{st.final.className='final-answer error';st.final.innerHTML+='<br>ERROR: '+esc(d.error||'');updStatus('Error','red');}
+}else if(d.type==='aborted'){
+if(!st){if(td){td.remove();td=null;}st=createStreamBubble();}
+st.final.className='final-answer';
+st.final.innerHTML+='<br><span style="color:var(--yellow)">⏹ Interrupted</span>';
+updStatus('Interrupted','warn');
 }else if(d.type==='compaction'||d.type==='reminder'||d.type==='approval'||d.type==='memory'){
 if(!st){if(td){td.remove();td=null;}st=createStreamBubble();}
 ensureProcess(st);
@@ -312,6 +392,8 @@ if(!st.final.innerHTML&&!st.proc){st.msg.remove();st=null;}
 }
 sBtn.classList.remove('loading');sBtn.disabled=!1;
 S.isStreaming=!1;
+stopBtn.style.display='none';
+if(document.getElementById('tabHistory').classList.contains('active'))loadHistory();
 if(!st){addMsg('assistant','(no response)');updStatus('Ready','green');}
 else{updStatus('Ready','green');conv.scrollTop=conv.scrollHeight;}
 }
@@ -319,10 +401,12 @@ else{updStatus('Ready','green');conv.scrollTop=conv.scrollHeight;}
 if(td)td.remove();
 sBtn.classList.remove('loading');sBtn.disabled=!1;
 S.isStreaming=!1;
+stopBtn.style.display='none';
 addMsg('assistant','ERROR: '+(e.message||'Request failed'));
 updStatus('Error','red');
 });
 }
+function stopChat(){if(!S.isStreaming)return;fetch('/api/chat/stop',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({session_key:S.sessionKey||'_default'})});updStatus('Stopping…','warn')}
 /* ── ChatGPT-style agent process rendering ────────────────────────────
    Structure of an assistant turn:
      ▸ Agent process            ← whole process foldable (header click)

@@ -17,6 +17,7 @@ import json
 import threading
 import sys
 import os
+import re
 from pathlib import Path
 from flask import Flask, request, jsonify, Response, stream_with_context
 
@@ -31,8 +32,11 @@ from tools import (
     get_plans, get_sub_agents, get_pending_questions,
     list_all_tools, get_tool_catalog,
     get_engine_tool_defs, get_engine_tool_count,
+    get_engine_tools,
+    execute_ipp as execute_tool_ipp,
 )
 from chat_history import TaskScheduler, get_project_manager, ContextManager
+from chat_history import execute_ipp as execute_history_ipp
 from knowledge_graph import get_knowledge_graph
 from reference import get_reference_manager
 
@@ -72,6 +76,14 @@ def _get_agent(session_key: str = "_default", engine_type: str = None):
 
         if key not in _agents:
             engine = resolve_engine(engine_id=engine_type, mode="agent")
+            if re.fullmatch(r"[a-f0-9]{32}|_default", key):
+                saved = execute_history_ipp({"operation": "get_conversation",
+                                             "data": {"id": key}})
+                conversation = (saved.output or {}).get("conversation") if saved.ok else None
+                if (isinstance(conversation, dict) and
+                        conversation.get("engine_type") == engine_type and
+                        isinstance(conversation.get("state"), list)):
+                    engine.messages.extend(conversation["state"])
             _agents[key] = engine
             tc = getattr(engine, 'tool_count', '?')
             print(f"[SESSION] Created agent for: {key} (engine={engine_type}, tools={tc})", flush=True)
@@ -115,6 +127,24 @@ scheduler.set_agent_factory(lambda: _get_agent())
 
 # Context manager for token tracking
 _context_manager = ContextManager(workspace_root=str(Config.WORKSPACE_ROOT))
+
+
+def _save_chat(session_key: str, engine_type: str, agent, message: str, reply: str):
+    if not re.fullmatch(r"[a-f0-9]{32}|_default", session_key):
+        return
+    saved = execute_history_ipp({"operation": "get_conversation", "data": {"id": session_key}})
+    existing = (saved.output or {}).get("conversation") if saved.ok else None
+    existing = existing if isinstance(existing, dict) else {}
+    messages = list(existing.get("messages", []))
+    messages.extend([{"role": "user", "content": message},
+                     {"role": "assistant", "content": reply}])
+    record = {"id": session_key, "title": existing.get("title") if messages[:-2]
+              else message[:60], "engine_type": engine_type, "messages": messages,
+              "state": list(agent.messages)}
+    result = execute_history_ipp({"operation": "save_conversation",
+                                  "data": {"conversation": record}})
+    if not result.ok or not isinstance(result.output, dict) or "conversation" not in result.output:
+        app.logger.warning("Could not persist chat session %s", session_key)
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -164,6 +194,8 @@ def api_chat():
                     response_text += (event.content or "")
                 elif event.type == "usage" and hasattr(event, 'usage') and event.usage:
                     tokens = event.usage.get("total", 0)
+            _save_chat(session_key, _get_agent_engine_type(session_key), agent,
+                       user_message, response_text)
 
         return jsonify({
             "reply": response_text,
@@ -195,6 +227,7 @@ def api_chat_stream():
         """Generator function that yields SSE events."""
         response_text = ""
         steps = []
+        failed = False
         try:
             with _agent_lock:
                 for event in agent.chat_stream(user_message):
@@ -218,13 +251,19 @@ def api_chat_stream():
                         sse_data["tokens"] = agent.total_tokens_used
                         sse_data["engine_type"] = _get_agent_engine_type(session_key)
                     elif event.type == "error":
+                        failed = True
                         sse_data["error"] = event.error or ""
+                    elif event.type == "aborted":
+                        failed = True
                     elif event.type == "usage" and hasattr(event, 'usage') and event.usage:
                         sse_data["tokens"] = event.usage.get("total", 0)
                     elif event.type in ("compaction", "reminder", "approval"):
                         sse_data["content"] = event.content or ""
 
                     yield f"data: {json.dumps(sse_data, ensure_ascii=False)}\n\n"
+                if not failed:
+                    _save_chat(session_key, _get_agent_engine_type(session_key), agent,
+                               user_message, response_text)
         except Exception as e:
             yield f"data: {json.dumps({'type': 'error', 'error': str(e)}, ensure_ascii=False)}\n\n"
 
@@ -239,6 +278,32 @@ def api_chat_stream():
     )
 
 
+@app.route("/api/chat/stop", methods=["POST"])
+def api_chat_stop():
+    """Stop the currently running agent turn (mid-stream abort).
+
+    The engine's turn loop checks its abort flag inside the LLM delta
+    stream, so the running SSE stream ends with an 'error: Turn
+    interrupted' event.
+
+    NOTE: the /api/chat/stream handler holds _agent_lock for the
+    WHOLE turn, so this handler must NOT acquire it (it would block
+    until the turn finishes — defeating the purpose). The dict read
+    is atomic enough for this use.
+    """
+    data = request.get_json() or {}
+    session_key = data.get("session_key", "_default")
+    agent = _agents.get(session_key)
+    if agent is not None and hasattr(agent, "abort"):
+        try:
+            agent.abort()
+        except Exception as e:
+            return jsonify({"error": str(e)}), 500
+        return jsonify({"stopped": True, "session_key": session_key})
+    return jsonify({"stopped": False,
+                    "reason": "no active agent for session"})
+
+
 @app.route("/api/reset", methods=["POST"])
 def api_reset():
     """Clear the conversation for a specific session."""
@@ -246,10 +311,51 @@ def api_reset():
     session_key = data.get("session_key", "_default")
     agent = _get_agent(session_key)
     agent.reset()
+    if re.fullmatch(r"[a-f0-9]{32}|_default", session_key):
+        execute_history_ipp({"operation": "delete_conversation", "data": {"id": session_key}})
     return jsonify({
         "status": "ok",
         "message": f"Conversation cleared for session '{session_key}'",
     })
+
+
+@app.route("/api/history", methods=["GET", "POST"])
+def api_history():
+    if request.method == "GET":
+        result = execute_history_ipp({"operation": "list_conversations"})
+        if not result.ok or not isinstance(result.output, dict) or "conversations" not in result.output:
+            return jsonify({"error": "History unavailable"}), 500
+        return jsonify(result.output)
+    data = request.get_json(silent=True) or {}
+    if not isinstance(data, dict):
+        return jsonify({"error": "Invalid conversation request"}), 400
+    engine_type = data.get("engine_type", get_engine_registry().default_id)
+    if not isinstance(data, dict) or not get_engine_registry().get(engine_type):
+        return jsonify({"error": "Invalid engine"}), 400
+    result = execute_history_ipp({"operation": "create_conversation",
+                                  "data": {"engine_type": engine_type}})
+    if not result.ok or not isinstance(result.output, dict) or "conversation" not in result.output:
+        return jsonify({"error": "Cannot create conversation"}), 500
+    return jsonify(result.output["conversation"]), 201
+
+
+@app.route("/api/history/<session_id>", methods=["GET", "DELETE"])
+def api_history_item(session_id):
+    if request.method == "DELETE":
+        result = execute_history_ipp({"operation": "delete_conversation",
+                                      "data": {"id": session_id}})
+        if not result.ok or not isinstance(result.output, dict) or result.output.get("deleted") is not True:
+            return jsonify({"error": "Conversation not found"}), 404
+        with _agent_lock:
+            _agents.pop(session_id, None)
+            _agent_engine_types.pop(session_id, None)
+        return jsonify({"deleted": True})
+    result = execute_history_ipp({"operation": "get_conversation", "data": {"id": session_id}})
+    conversation = (result.output or {}).get("conversation") if result.ok else None
+    if not isinstance(conversation, dict):
+        return jsonify({"error": "Conversation not found"}), 404
+    return jsonify({key: conversation[key] for key in
+                    ("id", "title", "engine_type", "updated_at", "messages")})
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -258,14 +364,53 @@ def api_reset():
 
 @app.route("/api/engine", methods=["GET"])
 def api_engine_get():
-    """Return all registered engines via IPP ACP discovery."""
+    """Return all registered engines via IPP ACP discovery.
+
+    Tool counts are computed LIVE from the engines' own toolset
+    presets intersected with the registry (the registry metadata
+    values are approximations and drift when tool registries change).
+    """
     reg = get_engine_registry()
     session_key = request.args.get("session_key", "_default")
     current = _agent_engine_types.get(session_key, reg.default_id)
+    engines = list_engines()
+    try:
+        from tools.copilot.tool_registry import get_tool_registry
+        registry_names = set(get_tool_registry().list_names())
+        from tools.codex import TOOL_MAP as LEGACY_TOOL_MAP
+
+        def live_count(engine_id: str) -> int:
+            if engine_id == "codex":
+                return len(LEGACY_TOOL_MAP)
+            if engine_id == "grok":
+                from agents.grok.definition import TOOLSET_PRESETS
+                return len([t for t in TOOLSET_PRESETS.get(
+                    "grok-build", []) if t in registry_names])
+            if engine_id == "claude":
+                from agents.claude.definition import CLAUDE_TOOLSET_PRESETS
+                return len([t for t in CLAUDE_TOOLSET_PRESETS.get(
+                    "claude-full", []) if t in registry_names])
+            # Copilot: the live engine's own advertised count (its
+            # tools-service set, consistent with the grounded system
+            # prompt) when a session agent exists.
+            current_engine = _agent_engine_types.get(session_key,
+                                                     reg.default_id)
+            with _agent_lock:
+                agent = _agents.get(session_key)
+            if agent is not None and engine_id == current_engine:
+                return int(getattr(agent, "tool_count", len(registry_names)))
+            return len(registry_names)
+
+        for info in engines:
+            engine_id = info.get("id", "")
+            if engine_id:
+                info["tool_count"] = live_count(engine_id)
+    except Exception as e:  # pragma: no cover
+        print(f"[api/engine] live tool counts failed: {e}", flush=True)
     return jsonify({
         "current": current,
         "default": reg.default_id,
-        "engines": list_engines(),
+        "engines": engines,
     })
 
 
@@ -360,7 +505,12 @@ def api_tools():
         return jsonify({"current_engine": current, **catalog})
 
     # Flat format — tools for specific engine or all
-    tools = list_all_tools(engine_type) if engine_type else list_all_tools()
+    tools = list_all_tools()
+    if engine_type:
+        if engine_type not in ENGINE_DEFAULTS:
+            return jsonify({"error": "Unknown engine"}), 400
+        allowed = set(get_engine_tools(engine_type))
+        tools = [tool for tool in tools if tool["name"] in allowed]
     # Group by category
     groups: dict[str, list] = {}
     for t in tools:
@@ -376,6 +526,41 @@ def api_tools():
     })
 
 
+@app.route("/api/tools/<name>", methods=["GET"])
+def api_tool_details(name):
+    result = execute_tool_ipp({"operation": "tool_info", "data": {"tool_name": name}})
+    if not result.ok or not isinstance(result.output, dict) or "tool_info" not in result.output:
+        return jsonify({"error": "Tool not found"}), 404
+    definition = result.output["tool_info"].get("function", {})
+    return jsonify({"name": name, "description": definition.get("description", ""),
+                    "parameters": definition.get("parameters", {})})
+
+
+@app.route("/api/tools/run", methods=["POST"])
+def api_tool_run():
+    data = request.get_json(silent=True) or {}
+    if not isinstance(data, dict):
+        return jsonify({"error": "Invalid tool request"}), 400
+    name, arguments = data.get("tool_name"), data.get("arguments")
+    if name not in {"current_time", "read_file", "list_directory"}:
+        return jsonify({"error": "Run this tool through chat"}), 403
+    if not isinstance(arguments, dict):
+        return jsonify({"error": "Arguments must be a JSON object"}), 400
+    if name != "current_time":
+        relative = arguments.get("path", "")
+        if not isinstance(relative, str):
+            return jsonify({"error": "Invalid workspace path"}), 400
+        root = Config.WORKSPACE_ROOT.resolve()
+        target = (root / relative).resolve()
+        if not target.is_relative_to(root) or any(part.startswith(".") for part in target.relative_to(root).parts):
+            return jsonify({"error": "Path is outside the visible workspace"}), 403
+    result = execute_tool_ipp({"operation": "execute", "data": {
+        "tool_name": name, "arguments": arguments}})
+    if not result.ok or not isinstance(result.output, dict) or "result" not in result.output:
+        return jsonify({"error": "Tool failed"}), 400
+    return jsonify({"result": result.output["result"]})
+
+
 # ══════════════════════════════════════════════════════════════════════════════
 # ROUTES: File & Tool APIs
 # ══════════════════════════════════════════════════════════════════════════════
@@ -384,30 +569,32 @@ def api_tools():
 def api_files():
     """List files in a directory (default: workspace root)."""
     subpath = request.args.get("path", "")
-    result = tool_list_directory(subpath or None)
-    return jsonify({"result": result})
+    result = execute_tool_ipp({"operation": "list_entries", "data": {"path": subpath}})
+    valid = result.ok and isinstance(result.output, dict) and isinstance(result.output.get("entries"), list)
+    return jsonify(result.output if valid else {"error": "Cannot list directory"}), 200 if valid else 400
 
 
 @app.route("/api/file/read", methods=["POST"])
 def api_file_read():
     """Read a file's contents."""
-    data = request.get_json()
-    path = data.get("path", "")
-    start = data.get("start_line")
-    end = data.get("end_line")
-    result = tool_read_file(path, start, end)
-    return jsonify({"result": result})
+    data = request.get_json(silent=True) or {}
+    if not isinstance(data, dict):
+        return jsonify({"error": "Invalid file request"}), 400
+    result = execute_tool_ipp({"operation": "read_text", "data": {"path": data.get("path", "")}})
+    valid = result.ok and isinstance(result.output, dict) and isinstance(result.output.get("content"), str)
+    return jsonify(result.output if valid else {"error": "Cannot read file"}), 200 if valid else 400
 
 
 @app.route("/api/file/write", methods=["POST"])
 def api_file_write():
     """Write/save a file."""
-    data = request.get_json()
-    result = tool_write_file(
-        data.get("path", ""),
-        data.get("content", "")
-    )
-    return jsonify({"result": result})
+    data = request.get_json(silent=True) or {}
+    if not isinstance(data, dict):
+        return jsonify({"error": "Invalid file request"}), 400
+    result = execute_tool_ipp({"operation": "write_text", "data": {
+        "path": data.get("path", ""), "content": data.get("content", "")}})
+    valid = result.ok and isinstance(result.output, dict) and result.output.get("saved") is True
+    return jsonify(result.output if valid else {"error": "Cannot save file"}), 200 if valid else 400
 
 
 @app.route("/api/shell", methods=["POST"])
@@ -496,13 +683,15 @@ def api_schedule_stop():
 @app.route("/api/config", methods=["GET"])
 def api_config():
     """Return current configuration with secrets masked."""
-    mask = lambda s: s[:8] + "***" + s[-4:] if len(s) > 12 else "***"
+    settings = Config.get_provider_settings(Config.LLM_PROVIDER)
     session_key = request.args.get("session_key", "_default")
     return jsonify({
         "model": Config.get_model(),
-        "available_models": Config.AVAILABLE_MODELS,
-        "base_url": Config.DEEPSEEK_BASE_URL,
-        "api_key": mask(Config.DEEPSEEK_API_KEY),
+        "available_models": Config.get_available_models(),
+        "provider": Config.LLM_PROVIDER,
+        "protocol": Config.LLM_PROTOCOL,
+        "base_url": settings["base_url"],
+        "api_key": "***" + settings["api_key"][-4:] if settings["api_key"] else "",
         "workspace": str(Config.WORKSPACE_ROOT),
         "active_env": Config.get_active_env(),
         "available_envs": Config.get_available_envs(),
@@ -510,6 +699,138 @@ def api_config():
         "current_engine": _get_agent_engine_type(session_key),
         "available_engines": get_engine_registry().list_api(),
     })
+
+
+@app.route("/api/providers", methods=["GET", "POST"])
+def api_providers():
+    if request.method == "GET":
+        return jsonify({
+            "active": Config.LLM_PROVIDER,
+            "providers": {
+                provider: {
+                    "base_url": settings["base_url"], "model": settings["model"],
+                    "protocol": settings["protocol"],
+                    "key_configured": bool(settings["api_key"]),
+                    "key_hint": "***" + settings["api_key"][-4:] if settings["api_key"] else "",
+                }
+                for provider in ("deepseek", "openai")
+                for settings in (Config.get_provider_settings(provider),)
+            },
+        })
+
+    data = request.get_json(silent=True) or {}
+    if not isinstance(data, dict):
+        return jsonify({"error": "Invalid provider settings"}), 400
+    provider = data.get("provider", "")
+    if provider not in ("deepseek", "openai"):
+        return jsonify({"error": "Unknown LLM provider"}), 400
+    if any(not isinstance(data.get(key, ""), str)
+           for key in ("api_key", "base_url", "model", "protocol")):
+        return jsonify({"error": "Invalid provider settings"}), 400
+    try:
+        with _agent_lock:
+            Config.save_provider_settings(provider, data.get("api_key", "").strip(),
+                                          data.get("base_url", "").strip(),
+                                          data.get("model", "").strip(),
+                                          data.get("protocol", ""))
+            _agents.clear()
+        return jsonify({"status": "ok", "active": Config.LLM_PROVIDER})
+    except (ValueError, OSError) as error:
+        return jsonify({"error": str(error)}), 400
+
+
+@app.route("/api/providers/check", methods=["POST"])
+def api_provider_check():
+    """Test the saved key and endpoint without returning credentials or raw SDK errors."""
+    data = request.get_json(silent=True) or {}
+    if not isinstance(data, dict):
+        return jsonify({"error": "Invalid provider"}), 400
+    provider = data.get("provider", Config.LLM_PROVIDER)
+    if provider not in ("deepseek", "openai"):
+        return jsonify({"error": "Unknown LLM provider"}), 400
+    settings = Config.get_provider_settings(provider)
+    if not settings["api_key"]:
+        return jsonify({"status": "error", "error": "No API key saved"}), 400
+    try:
+        from openai import OpenAI
+        with OpenAI(api_key=settings["api_key"], base_url=settings["base_url"],
+                timeout=10.0, max_retries=0) as client:
+            client.models.list()
+    except Exception:
+        return jsonify({"status": "error", "error": "Connection failed. Check the saved key and URL."}), 502
+    return jsonify({"status": "ok", "message": "Key and URL accepted by provider"})
+
+
+def _profile_view(profile: dict) -> dict:
+    return {key: profile[key] for key in ("id", "name", "provider", "base_url", "model", "protocol")} | {
+        "key_configured": bool(profile["api_key"]),
+        "key_hint": "***" + profile["api_key"][-4:] if profile["api_key"] else "",
+    }
+
+
+@app.route("/api/profiles", methods=["GET", "POST"])
+def api_profiles():
+    if request.method == "GET":
+        return jsonify({"active_id": Config.active_profile_id(),
+                        "profiles": [_profile_view(profile) for profile in Config.list_profiles()]})
+    data = request.get_json(silent=True) or {}
+    if not isinstance(data, dict) or any(not isinstance(data.get(field, ""), str) for field in
+                                          ("name", "provider", "api_key", "base_url", "model", "protocol")):
+        return jsonify({"error": "Invalid profile"}), 400
+    try:
+        profile = Config.save_profile(**{field: data.get(field, "").strip() for field in
+                                         ("name", "provider", "api_key", "base_url", "model", "protocol")})
+        return jsonify(_profile_view(profile)), 201
+    except (ValueError, OSError) as error:
+        return jsonify({"error": str(error)}), 400
+
+
+@app.route("/api/profiles/<profile_id>", methods=["PUT", "DELETE"])
+def api_profile_item(profile_id):
+    try:
+        if request.method == "DELETE":
+            Config.delete_profile(profile_id)
+            return jsonify({"deleted": True})
+        data = request.get_json(silent=True) or {}
+        if not isinstance(data, dict) or any(not isinstance(data.get(field, ""), str) for field in
+                                              ("name", "provider", "api_key", "base_url", "model", "protocol")):
+            return jsonify({"error": "Invalid profile"}), 400
+        with _agent_lock:
+            profile = Config.save_profile(profile_id=profile_id, **{
+                field: data.get(field, "").strip() for field in
+                ("name", "provider", "api_key", "base_url", "model", "protocol")})
+            if profile_id == Config.active_profile_id():
+                _agents.clear()
+        return jsonify(_profile_view(profile))
+    except (ValueError, OSError) as error:
+        return jsonify({"error": str(error)}), 400
+
+
+@app.route("/api/profiles/<profile_id>/activate", methods=["POST"])
+def api_profile_activate(profile_id):
+    try:
+        with _agent_lock:
+            profile = Config.activate_profile(profile_id)
+            _agents.clear()
+        return jsonify({"status": "ok", "active_id": profile_id,
+                        "profile": _profile_view(profile)})
+    except (ValueError, OSError) as error:
+        return jsonify({"error": str(error)}), 400
+
+
+@app.route("/api/profiles/<profile_id>/check", methods=["POST"])
+def api_profile_check(profile_id):
+    profile = Config.get_profile(profile_id)
+    if not profile:
+        return jsonify({"error": "Profile not found"}), 404
+    try:
+        from openai import OpenAI
+        with OpenAI(api_key=profile["api_key"], base_url=profile["base_url"],
+                    timeout=10.0, max_retries=0) as client:
+            client.models.list()
+    except Exception:
+        return jsonify({"status": "error", "error": "Connection failed. Check the saved key and URL."}), 502
+    return jsonify({"status": "ok", "message": "Key and URL accepted by provider"})
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -521,7 +842,7 @@ def api_model_get():
     """Get the current active model and available models list."""
     return jsonify({
         "active": Config.get_model(),
-        "available": Config.AVAILABLE_MODELS,
+        "available": Config.get_available_models(),
     })
 
 
@@ -532,8 +853,7 @@ def api_model_set():
     model_id = data.get("model", "")
     if Config.set_model(model_id):
         with _agent_lock:
-            for key in _agents:
-                _agents[key].reset()
+            _agents.clear()
         return jsonify({
             "status": "ok",
             "active": Config.get_model(),

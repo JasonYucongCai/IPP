@@ -88,6 +88,70 @@ class MatcherKind(Enum):
     REGEX = "regex"
 
 
+# ══════════════════════════════════════════════════════════════════════════
+# IfMatcher — the advanced `if:` syntax (Claude Code hooks.json)
+# ══════════════════════════════════════════════════════════════════════════
+
+class IfMatcher:
+    """Advanced per-hook matcher: `Bash(git commit:*)` / `Edit|Write`.
+
+    Real format (claude-code-main hooks.json):
+        "if": "Bash(git commit:*)"
+    Syntax: ToolName(pattern) — pattern is a shell glob over the tool's
+    primary input string (e.g. the Bash command).
+    """
+
+    def __init__(self, tool: str, pattern: str):
+        self.tool = tool.strip().lower()
+        self.pattern = pattern.strip()
+
+    @classmethod
+    def parse(cls, expr: str) -> Optional["IfMatcher"]:
+        expr = (expr or "").strip()
+        if not expr or expr == "*":
+            return None
+        if "(" in expr and expr.endswith(")"):
+            tool, _, pattern = expr.partition("(")
+            return cls(tool, pattern[:-1])
+        return None
+
+    def matches(self, tool_name: str, tool_input: dict) -> bool:
+        name = (tool_name or "").strip().lower()
+        # Tool aliases (Bash → shell_command etc.)
+        aliases = HookMatcher.CLAUDE_ALIASES
+        expanded = {name}
+        for alias, target in aliases.items():
+            if name == alias:
+                expanded.add(target)
+            if name == target:
+                expanded.add(alias)
+        if self.tool not in expanded:
+            return False
+        if self.pattern == "*":
+            return True
+        primary = _primary_arg(tool_input)
+        import fnmatch
+        # Real Claude `if` semantics: `Bash(git commit:*)` requires the
+        # text before ':' as a literal prefix, then globs the remainder.
+        if ":" in self.pattern:
+            prefix, _, suffix = self.pattern.partition(":")
+            if not primary.startswith(prefix):
+                return False
+            return fnmatch.fnmatch(primary[len(prefix):], suffix or "*")
+        return fnmatch.fnmatch(primary, self.pattern)
+
+
+def _primary_arg(tool_input: dict) -> str:
+    """The tool's primary string argument (Claude matching convention)."""
+    if not isinstance(tool_input, dict):
+        return ""
+    for key in ("command", "path", "file_path", "pattern", "query",
+                "directory", "name", "url", "task", "question"):
+        if key in tool_input:
+            return str(tool_input[key])
+    return ""
+
+
 @dataclass
 class HookMatcher:
     """Matches hook events to specific tools/conditions."""
@@ -121,16 +185,27 @@ class HookMatcher:
             expanded = set()
             for n in self.names:
                 expanded.add(n)
+                lower = n.lower()
+                expanded.add(lower)
                 if n in self.CLAUDE_ALIASES:
                     expanded.add(self.CLAUDE_ALIASES[n])
-            return tool_name in expanded
+                if lower in self.CLAUDE_ALIASES:
+                    expanded.add(self.CLAUDE_ALIASES[lower])
+            return tool_name in expanded or tool_name.lower() in expanded
         if self.kind == MatcherKind.REGEX and self.pattern:
             return bool(self.pattern.search(tool_name))
         return False
 
     @classmethod
     def from_config(cls, matchers: list) -> "HookMatcher":
-        """Parse matchers from config."""
+        """Parse matchers from config.
+
+        Supports the real hooks.json group syntax
+        ("matcher": "Edit|Write|MultiEdit|NotebookEdit"), single names,
+        /regex/ strings, and dicts.
+        """
+        if isinstance(matchers, str):
+            matchers = [matchers]
         if not matchers:
             return cls(kind=MatcherKind.ALL)
 
@@ -150,7 +225,9 @@ class HookMatcher:
                 if m.startswith("/") and m.endswith("/"):
                     regex_patterns.append(m[1:-1])
                 else:
-                    exact_names.append(m)
+                    # Real format: pipe-separated tool names in one string
+                    exact_names.extend(
+                        n.strip() for n in m.split("|") if n.strip())
 
         if regex_patterns:
             combined = "|".join(f"({p})" for p in regex_patterns)
@@ -177,6 +254,11 @@ class HookResult:
     message: str = ""
     output: str = ""
     error: Optional[str] = None
+    # Stop-hook advanced protocol (claude-code-main):
+    # {"decision": "block", "reason": "<prompt fed back>",
+    #  "systemMessage": "..."}
+    block_reason: str = ""
+    system_message: str = ""
 
 
 @dataclass
@@ -189,6 +271,11 @@ class HookSpec:
     env: dict[str, str] = field(default_factory=dict)
     disabled: bool = False
     source_path: str = ""
+    # Advanced protocol (claude-code-main hooks.json):
+    if_matcher: Optional[IfMatcher] = None   # per-hook `if:` matcher
+    async_rewake: bool = False               # run async, rewake on output
+    rewake_message: str = ""
+    rewake_summary: str = ""
 
     @classmethod
     def from_dict(cls, d: dict) -> "HookSpec":
@@ -201,6 +288,10 @@ class HookSpec:
             env=d.get("env", {}),
             disabled=d.get("disabled", False),
             source_path=d.get("source_path", ""),
+            if_matcher=IfMatcher.parse(d.get("if", "")),
+            async_rewake=bool(d.get("asyncRewake", False)),
+            rewake_message=d.get("rewakeMessage", ""),
+            rewake_summary=d.get("rewakeSummary", ""),
         )
 
 
@@ -248,6 +339,8 @@ class ClaudeHookRunner:
 
             # Parse JSON decision from stdout if present
             decision = HookDecision.CONTINUE
+            block_reason = ""
+            system_message = ""
             if output:
                 try:
                     data = json.loads(output)
@@ -255,8 +348,12 @@ class ClaudeHookRunner:
                         decision_str = data["decision"].lower()
                         if decision_str == "block" or decision_str == "deny":
                             decision = HookDecision.DENY
+                            # Stop-hook block carries the continuation
+                            # prompt (ralph-wiggum protocol)
+                            block_reason = data.get("reason", "")
                         elif decision_str == "allow":
                             decision = HookDecision.ALLOW
+                    system_message = data.get("systemMessage", "")
                 except json.JSONDecodeError:
                     pass
 
@@ -265,6 +362,8 @@ class ClaudeHookRunner:
                 message=output or "",
                 output=output,
                 error=stderr if stderr else None,
+                block_reason=block_reason,
+                system_message=system_message,
             )
 
         except subprocess.TimeoutExpired:
@@ -340,6 +439,8 @@ class ClaudeHookSystem:
         self.registry = ClaudeHookRegistry()
         self.runner = ClaudeHookRunner()
         self._loaded = False
+        import queue
+        self._rewake_queue: "queue.Queue" = queue.Queue()
 
     @property
     def user_hooks_dir(self) -> str:
@@ -392,12 +493,7 @@ class ClaudeHookSystem:
             # Try JSON
             try:
                 data = json.loads(content)
-                hooks_list = data if isinstance(data, list) else [data]
-                for item in hooks_list:
-                    if isinstance(item, dict):
-                        spec = HookSpec.from_dict(item)
-                        spec.source_path = file_path
-                        self.registry.register(spec)
+                self._load_hooks_json(data, file_path)
                 return
             except json.JSONDecodeError:
                 pass
@@ -417,6 +513,51 @@ class ClaudeHookSystem:
         except Exception as e:
             logger.warning(f"Error loading hook file {file_path}: {e}")
 
+    def _load_hooks_json(self, data: dict, file_path: str) -> None:
+        """Parse the REAL Claude Code hooks.json format:
+
+        {"hooks": {"EventName": [{"hooks": [{type, command, timeout,
+         if, asyncRewake, ...}], "matcher": "Edit|Write|..."}]}}
+
+        (claude-code-main/plugins/**/hooks/hooks.json). Legacy list
+        format [{event, command, ...}] is also accepted.
+        """
+        if isinstance(data, list):
+            for item in data:
+                if isinstance(item, dict):
+                    spec = HookSpec.from_dict(item)
+                    spec.source_path = file_path
+                    self.registry.register(spec)
+            return
+        hooks_section = data.get("hooks", data)
+        if not isinstance(hooks_section, dict):
+            return
+        for event_name, groups in hooks_section.items():
+            event = HookEvent.canonical(event_name)
+            if event is None or not isinstance(groups, list):
+                continue
+            for group in groups:
+                if not isinstance(group, dict):
+                    continue
+                matcher_conf = group.get("matcher",
+                                         group.get("matchers", []))
+                for hook_conf in group.get("hooks", []):
+                    if not isinstance(hook_conf, dict):
+                        continue
+                    spec = HookSpec.from_dict({
+                        "event": event.value,
+                        "matcher": matcher_conf,
+                        "command": hook_conf.get("command", ""),
+                        "timeout": hook_conf.get("timeout", 30),
+                        "env": hook_conf.get("env", {}),
+                        "if": hook_conf.get("if", ""),
+                        "asyncRewake": hook_conf.get("asyncRewake", False),
+                        "rewakeMessage": hook_conf.get("rewakeMessage", ""),
+                        "rewakeSummary": hook_conf.get("rewakeSummary", ""),
+                    })
+                    spec.source_path = file_path
+                    self.registry.register(spec)
+
     # ── Dispatch ──────────────────────────────────────────────────────
 
     def dispatch(self, event: HookEvent, tool_name: str = "",
@@ -425,17 +566,28 @@ class ClaudeHookSystem:
 
         Returns list of results from all matching hooks.
         For non-blocking events, all hooks run regardless of decisions.
+        Hooks with an `if:` matcher additionally require the tool input
+        (context["tool_input"]) to match the advanced pattern.
         """
         if not self._loaded:
             self.load()
 
+        ctx = context or {}
         specs = self.registry.hooks_for(event, tool_name)
         results = []
 
         for spec in specs:
             if spec.disabled:
                 continue
-            result = self.runner.run_hook(spec, context or {})
+            # Advanced `if:` matcher — per-hook tool-input condition
+            if spec.if_matcher is not None and not spec.if_matcher.matches(
+                    tool_name, ctx.get("tool_input", {})):
+                continue
+            # asyncRewake: fire in background, rewake handled by engine
+            if spec.async_rewake:
+                self._dispatch_async(spec, ctx)
+                continue
+            result = self.runner.run_hook(spec, ctx)
             results.append(result)
 
             # For blocking events, stop on first DENY
@@ -443,6 +595,45 @@ class ClaudeHookSystem:
                 break
 
         return results
+
+    def _dispatch_async(self, spec: HookSpec, context: dict) -> None:
+        """Run a rewake hook on a background thread; push its output to
+        the engine's rewake queue when it finishes (asyncRewake)."""
+        import threading
+
+        def worker():
+            result = self.runner.run_hook(spec, context)
+            if not result.output or not result.output.strip():
+                return
+            rewake = {
+                "summary": spec.rewake_summary or "Background hook finished",
+                "message": (spec.rewake_message
+                            or "Background hook output:"),
+                "output": result.output,
+            }
+            # Only Session-endowed objects with a rewake queue are fed
+            queue = getattr(self, "_rewake_queue", None)
+            if queue is not None:
+                queue.put(rewake)
+            logger.debug("asyncRewake hook produced output for %s",
+                         spec.event.value)
+
+        t = threading.Thread(target=worker, daemon=True,
+                             name=f"claude-hook-{spec.event.value}")
+        t.start()
+
+    def drain_rewakes(self) -> list:
+        """Engine-facing: pop any finished asyncRewake outputs."""
+        queue = getattr(self, "_rewake_queue", None)
+        if queue is None:
+            return []
+        items = []
+        while True:
+            try:
+                items.append(queue.get_nowait())
+            except Exception:
+                break
+        return items
 
     def dispatch_pre_tool(self, tool_name: str, args: dict = None) -> HookDecision:
         """Dispatch PreToolUse event. Returns DENY if any hook blocks."""
@@ -469,6 +660,22 @@ class ClaudeHookSystem:
                 "tool_output": result,
             },
         )
+
+    def dispatch_stop(self, *, transcript_path: str = "",
+                      stop_cause: str = "turn_end",
+                      tool_name: str = "",
+                      context: dict = None) -> list[HookResult]:
+        """Dispatch the Stop event with the advanced hook context.
+
+        The context mirrors the real Stop hook input: transcript_path,
+        stop_cause, session data. Results carry block_reason for the
+        block-and-continue protocol (ralph-wiggum pattern).
+        """
+        ctx = dict(context or {})
+        ctx["transcript_path"] = transcript_path
+        ctx["stop_cause"] = stop_cause
+        return self.dispatch(HookEvent.STOP, tool_name=tool_name,
+                             context=ctx)
 
     # ── Query ─────────────────────────────────────────────────────────
 

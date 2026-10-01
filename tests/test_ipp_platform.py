@@ -564,8 +564,8 @@ def test_routing_topology():
     check("llms.api routes provider_info → llms.deepseek", r.ok
           and r.output["provider_info"]["id"] == "deepseek")
     r = ipp_api.execute("llms.api", {"operation": "list_providers"})
-    check("llms.api aggregates 2 providers", r.ok
-          and len(r.output["providers"]) == 2)
+    check("llms.api aggregates 3 providers", r.ok
+          and len(r.output["providers"]) == 3)
     r = ipp_api.execute("tools.mcp", {"operation": "tool_info",
                                       "data": {"tool_name": "current_time"}})
     check("tools.mcp routes current_time → tools.codex", r.ok
@@ -865,11 +865,124 @@ def test_llms_execution():
           str(r.output))
     providers = {p["id"] for p in r.output["providers"]}
     check("deepseek provider known", "deepseek" in providers)
+    check("openai provider known", "openai" in providers)
 
     r = ipp_api.execute("llms.api",
                         {"operation": "provider_info",
                          "data": {"provider_id": "deepseek"}})
     check("provider_info deepseek", r.ok and r.output["provider_info"]["available"])
+    r = ipp_api.execute("llms.api",
+                        {"operation": "provider_info",
+                         "data": {"provider_id": "openai"}})
+    check("provider_info openai", r.ok and r.output["provider_info"]["id"] == "openai")
+
+    from unittest.mock import patch
+    from dotenv import dotenv_values
+    from config import Config
+    with tempfile.TemporaryDirectory() as directory:
+        env_path = Path(directory) / ".env"
+        env_path.write_text("OTHER_KEY=unchanged\nOPENAI_API_KEY=old-key\n", encoding="utf-8")
+        with patch("config.ENV_PATH", env_path), patch.multiple(
+                Config, OPENAI_API_KEY="old-key", OPENAI_BASE_URL="https://api.openai.com/v1",
+                OPENAI_MODEL="gpt-4o", LLM_PROVIDER="deepseek",
+                LLM_PROTOCOL="chat_completions", _active_model=None):
+            Config.save_provider_settings("openai", "", "https://api.openai.com/v1",
+                                          "gpt-4o", "chat_completions")
+            Config.set_model("gpt-4o-mini")
+            stored = dotenv_values(env_path)
+            check("provider save preserves unrelated env entries",
+                  stored["OTHER_KEY"] == "unchanged" and stored["OPENAI_API_KEY"] == "old-key")
+            check("provider and model saved to LLMs env format",
+                  stored["LLM_PROVIDER"] == "openai" and
+                  stored["OPENAI_MODEL"] == "gpt-4o-mini" and
+                  stored["LLM_PROTOCOL"] == "chat_completions")
+
+    from ui.web_server import app
+    with app.test_client() as client:
+        settings = client.get("/api/providers").get_json()
+        check("provider settings mask keys",
+              settings["providers"]["deepseek"]["key_configured"] ==
+              bool(Config.DEEPSEEK_API_KEY) and "api_key" not in str(settings))
+        check("unsupported protocol rejected", client.post("/api/providers", json={
+            "provider": "openai", "base_url": "https://api.openai.com/v1",
+            "model": "gpt-4o", "protocol": "responses"}).status_code == 400)
+        with tempfile.TemporaryDirectory() as directory:
+            env_path = Path(directory) / ".env"
+            env_path.write_text("OTHER_KEY=unchanged\n", encoding="utf-8")
+            with patch("config.ENV_PATH", env_path), patch.multiple(
+                    Config, OPENAI_API_KEY="", OPENAI_BASE_URL="https://api.openai.com/v1",
+                    OPENAI_MODEL="gpt-4o", LLM_PROVIDER="deepseek",
+                    LLM_PROTOCOL="chat_completions", _active_model=None):
+                response = client.post("/api/providers", json={
+                    "provider": "openai", "api_key": "test-key-1234",
+                    "base_url": "https://api.openai.com/v1", "model": "gpt-4o",
+                    "protocol": "chat_completions"})
+                check("provider API saves selection in env", response.status_code == 200
+                      and dotenv_values(env_path)["OPENAI_API_KEY"] == "test-key-1234"
+                      and Config.LLM_PROVIDER == "openai")
+                with patch("openai.OpenAI") as sdk:
+                    response = client.post("/api/providers/check", json={"provider": "openai"})
+                    check("provider API checks saved connection without returning key",
+                          response.status_code == 200 and sdk.called
+                          and "test-key-1234" not in response.get_data(as_text=True))
+
+        with tempfile.TemporaryDirectory() as directory:
+            env_path = Path(directory) / ".env"
+            env_path.write_text("OTHER_KEY=unchanged\n", encoding="utf-8")
+            with patch("config.ENV_PATH", env_path), patch.multiple(
+                    Config, DEEPSEEK_API_KEY="first-test-key", DEEPSEEK_MODEL="deepseek-v4-flash",
+                    LLM_PROVIDER="deepseek", LLM_ACTIVE_PROFILE="", _active_model=None):
+                data = {"name": "Second DeepSeek", "provider": "deepseek",
+                        "api_key": "second-test-key", "base_url": "https://api.deepseek.com",
+                        "model": "deepseek-v4-pro", "protocol": "chat_completions"}
+                created = client.post("/api/profiles", json=data)
+                profile_id = created.get_json()["id"]
+                listed = client.get("/api/profiles").get_json()
+                check("multiple DeepSeek API profiles remain independent",
+                      created.status_code == 201 and len(listed["profiles"]) == 2
+                      and Config.get_profile("deepseek-default")["api_key"] == "first-test-key"
+                      and Config.get_profile(profile_id)["api_key"] == "second-test-key")
+                check("profile API masks every saved key",
+                      "first-test-key" not in str(listed) and
+                      "second-test-key" not in str(listed) and
+                      "api_key" not in str(listed))
+                data.update({"name": "Work DeepSeek", "api_key": ""})
+                edited = client.put("/api/profiles/" + profile_id, json=data)
+                check("edit retains saved key when left blank", edited.status_code == 200
+                      and Config.get_profile(profile_id)["name"] == "Work DeepSeek"
+                      and Config.get_profile(profile_id)["api_key"] == "second-test-key")
+                activated = client.post("/api/profiles/" + profile_id + "/activate")
+                check("Use switches actual DeepSeek credentials", activated.status_code == 200
+                      and Config.DEEPSEEK_API_KEY == "second-test-key"
+                      and dotenv_values(env_path)["LLM_ACTIVE_PROFILE"] == profile_id)
+                check("active profile cannot be deleted",
+                      client.delete("/api/profiles/" + profile_id).status_code == 400)
+                Config.set_model("deepseek-v4-flash")
+                check("topbar model switch updates active profile",
+                      Config.get_profile(profile_id)["model"] == "deepseek-v4-flash")
+                client.post("/api/profiles/deepseek-default/activate")
+                check("switching back restores the first key", Config.DEEPSEEK_API_KEY == "first-test-key"
+                      and client.delete("/api/profiles/" + profile_id).status_code == 200)
+                check("profile storage preserves unrelated env variables",
+                      dotenv_values(env_path)["OTHER_KEY"] == "unchanged")
+
+    from types import SimpleNamespace
+    from LLMs.ipp_executor import IPPProvider
+    with patch.multiple(Config, OPENAI_API_KEY="test-key-1234", LLM_PROVIDER="openai",
+                        OPENAI_MODEL="gpt-4o", _active_model=None), patch(
+                            "LLMs.deepseek.provider.OpenAI") as sdk:
+        sdk.return_value.chat.completions.create.return_value = iter([
+            SimpleNamespace(choices=[SimpleNamespace(delta=SimpleNamespace(
+                content="ok", tool_calls=None))], usage=None)])
+        provider = IPPProvider()
+        completion = provider.create_completion([{"role": "user", "content": "test"}])
+        call = sdk.return_value.chat.completions.create.call_args.kwargs
+        check("OpenAI client uses selected URL and model",
+              sdk.call_args.kwargs["base_url"] == Config.OPENAI_BASE_URL
+              and call["model"] == "gpt-4o" and
+              completion.choices[0].message.content == "ok")
+        check("OpenAI request omits DeepSeek thinking fields",
+              "extra_body" not in call and call["stream_options"]["include_usage"])
 
 
 def test_agents_execution():
@@ -921,6 +1034,53 @@ def test_ui_execution():
                         {"operation": "start_server",
                          "data": {"host": "127.0.0.1", "port": 5050}})
     check("start_server config", r.ok and r.output["url"] == "http://127.0.0.1:5050")
+
+    from unittest.mock import patch
+    from types import SimpleNamespace
+    from config import Config
+    from chat_history.conversations import ConversationStore
+    from ui import web_server
+    with tempfile.TemporaryDirectory() as directory:
+        root = Path(directory)
+        (root / "notes.txt").write_text("before", encoding="utf-8")
+        (root / ".env").write_text("test-secret", encoding="utf-8")
+        with patch.object(Config, "WORKSPACE_ROOT", root), patch(
+                "tools.codex.tools._WORKSPACE", root), patch(
+                "chat_history.conversations._STORE", ConversationStore(root / "sessions")):
+            client = web_server.app.test_client()
+            listed = client.get("/api/files").get_json()
+            check("file panel lists structured workspace entries",
+                  any(item["path"] == "notes.txt" for item in listed["entries"]) and
+                  not any(item["name"] == ".env" for item in listed["entries"]))
+            check("file panel reads text through tools.mcp",
+                  client.post("/api/file/read", json={"path": "notes.txt"}).get_json()["content"] == "before")
+            updated = client.post("/api/file/write", json={"path": "notes.txt", "content": "after"})
+            check("file panel saves existing text files", updated.status_code == 200 and
+                  (root / "notes.txt").read_text(encoding="utf-8") == "after")
+            check("file panel denies hidden credentials and traversal",
+                  client.post("/api/file/read", json={"path": ".env"}).status_code == 400 and
+                  client.get("/api/files?path=../").status_code == 400)
+            check("tools panel runs read-only tool, blocks shell and hidden file",
+                  client.post("/api/tools/run", json={"tool_name": "current_time",
+                      "arguments": {}}).status_code == 200 and
+                  client.post("/api/tools/run", json={"tool_name": "shell_command",
+                      "arguments": {"command": "echo no"}}).status_code == 403 and
+                  client.post("/api/tools/run", json={"tool_name": "read_file",
+                      "arguments": {"path": ".env"}}).status_code == 403)
+            created = client.post("/api/history", json={"engine_type": "copilot"})
+            session_id = created.get_json()["id"]
+            agent = SimpleNamespace(messages=[{"role": "user", "content": "hello"},
+                                              {"role": "assistant", "content": "world"}])
+            web_server._save_chat(session_id, "copilot", agent, "hello", "world")
+            saved = client.get("/api/history/" + session_id).get_json()
+            check("history persisted through chat_history.persistence",
+                  saved["messages"][-1]["content"] == "world" and
+                  "state" not in saved and
+                  client.get("/api/history").get_json()["conversations"][0]["id"] == session_id)
+            restored = web_server._get_agent(session_id, "copilot")
+            check("history restores engine messages", restored.messages == agent.messages)
+            check("history deletes saved conversation", client.delete(
+                "/api/history/" + session_id).get_json()["deleted"])
 
 
 def test_harness_execution():

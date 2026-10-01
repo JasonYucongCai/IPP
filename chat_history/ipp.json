@@ -11,7 +11,7 @@
           "core_flow": {
             "payload": {
               "type": "object",
-              "description": "Persistence directive: {operation, data}. operation ∈ {create_project, list_projects, get_project, delete_project, create_task, update_task, delete_task, list_tasks, scheduler_add, scheduler_remove, scheduler_list, scheduler_start, scheduler_stop, context_info, session_state, reset}. data carries {entity, project_id, task_id, name, title, description, updates}."
+              "description": "Persistence directive: {operation, data}. operation includes create/list/get/save/delete_conversation, project/task CRUD, scheduler operations, context_info and session_state. data carries {conversation, id, project_id, task_id, name, title, description, updates}."
             },
             "metadata": {
               "content_type": "application/json",
@@ -52,14 +52,14 @@
         },
         "process": {
           "type": "persistence",
-          "description": "The persistence layer: project/task management (ProjectManager), scheduled task execution (TaskScheduler), and conversation context management (ContextManager) — durable chat history and session state for the whole platform.",
+          "description": "The persistence layer: project/task management (ProjectManager), scheduled tasks (TaskScheduler), conversation context (ContextManager), and durable web conversations (ConversationStore) under the guarded executor.",
           "implementation": "chat_history.ipp_executor"
         },
         "output": {
           "core_flow": {
             "payload": {
               "type": "object",
-              "description": "Persistence result: {project, projects, task, tasks, deleted, jobs, running, session}."
+              "description": "Persistence result: {project, projects, task, tasks, conversation, conversations, deleted, jobs, running, session}."
             },
             "metadata": {
               "content_type": "application/json",

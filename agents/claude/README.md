@@ -2,107 +2,77 @@
 
 ## Purpose
 
-A Python port of Anthropic's Claude Code CLI agent. Integrated into the IPP ACP/MCP
-dispatch layer alongside Copilot, Codex, and Grok engines. Uses Claude Code's
-architecture patterns: CLAUDE.md hierarchical memory, permission-gated tool dispatch,
-tail-keep context compaction, and a 15-event hook system.
+A Python port of Anthropic's Claude Code CLI agent, verified against the
+reference surface in `claude-code-main` (plugin payloads: `hooks/hooks.json`,
+`agents/*.md`, `skills/*/SKILL.md`, `.claude-plugin/plugin.json`). Integrated
+into the IPP ACP/MCP dispatch layer alongside Copilot, Codex, and Grok engines.
 
 ## Architecture
 
 ```
-engine.py          ← ClaudeEngine: Claude Code agentic loop (PUBLIC interface)
-definition.py      ← ClaudeDefinition, 8 toolset presets, 6 built-in agents
+engine.py          ← ClaudeEngine: the Claude Code agentic loop (ALL hook events wired)
+definition.py      ← ClaudeDefinition, toolset presets, built-in agents
 memory_claude.py   ← ClaudeMemorySystem: CLAUDE.md memory (user/project/local tiers)
-permission.py      ← ClaudePermissionChecker: 6 execution safety modes
+permission.py      ← ClaudePermissionChecker: 6 modes + settings.json rules
 prompts.py         ← ClaudePromptBuilder: Claude Code style composable prompts
 compaction.py      ← ClaudeCompactionEngine: tail-keep context compaction
-hooks.py           ← ClaudeHookSystem: 15 event types, file discovery
-commands.py        ← ClaudeCommandRegistry: slash commands (/help, /memory, /mode, etc.)
+hooks.py           ← ClaudeHookSystem: 15 event types, hooks.json plugin format,
+                     if: matcher, asyncRewake, Stop block-and-continue protocol
+commands.py        ← ClaudeCommandRegistry: slash commands + interjection parsing
 tool_bridge.py     ← ClaudeToolBridge: session-layer tool dispatch with filtering + MCP
+subagents.py       ← SubagentRuntime: agents/*.md definitions, isolated turns,
+                     filtered tools, Subagent output format, SubagentStop feedback
+skills.py          ← SkillLoader: skills/*/SKILL.md discovery + prompt catalog
+transcript.py      ← TranscriptWriter: JSONL transcript (transcript_path for hooks)
+settings.py        ← ClaudeSettingsLoader: .claude/settings.json permission rules
+                     (Bash(glob) syntax, deny > allow > ask precedence)
 ```
 
-## Key Classes
+## Workflow loop (what chat_stream does)
 
-| Class | Role |
-|-------|------|
-| `ClaudeEngine` | Main agent — Claude Code tool-calling loop with permission gating and CLAUDE.md loading |
-| `ClaudeDefinition` | Static config — toolset preset, permission mode, memory tiers, model override |
-| `ClaudeMemorySystem` | Hierarchical CLAUDE.md memory across 3 tiers: user (~/.claude/), project (.claude/), local (.claude/CLAUDE.local.md) |
-| `ClaudePermissionChecker` | Evaluates tool permissions against 6 modes: Default, AcceptEdits, Plan, Ask, Yolo, Bypass |
-| `ClaudePromptBuilder` | Composable prompt sections: identity, permissions, toolsets, workspace, CLAUDE.md, modes |
-| `ClaudeCompactionEngine` | Tail-keep compaction with quality gates and truncation |
-| `ClaudeHookSystem` | Discovers & executes hooks from `~/.claude/hooks/` and `.claude/hooks/` |
-| `ClaudeCommandRegistry` | Slash commands: /help, /clear, /memory, /mode, /model, /status, /tools, /hooks, /config |
-| `ClaudeToolBridge` | Wraps ToolRegistry with allowlist/disallowlist filtering and MCP support |
+1. CLAUDE.md memory + SKILL.md catalog → system prompt
+2. SessionStart + UserPromptSubmit hooks (UserPromptSubmit may inject
+   `hookSpecificOutput.additionalContext`)
+3. Slash commands → pre-compact (PreCompact/PostCompact hooks)
+4. Loop: steer drain → rewake drain (asyncRewake) → compaction → LLM →
+   permission check (settings rules + mode table) → PreToolUse hook →
+   tool dispatch (bridge or sub-agent runtime) → PostToolUse hook
+5. Completion: Stop hooks with the block-and-continue protocol (a hook
+   returning `{"decision": "block", "reason": ...}` feeds the reason back
+   as new input — the ralph-wiggum self-loop pattern, bounded by
+   `MAX_STOP_BLOCKS`)
 
-## Public API
+## Hook protocol (claude-code-main fidelity)
+
+- **hooks.json plugin format**: `{"hooks": {"Event": [{"hooks": [{type,
+  command, timeout, if, asyncRewake, rewakeMessage, rewakeSummary}],
+  "matcher": "Edit|Write|..."}]}}`
+- **`if:` advanced matcher**: `Bash(git commit:*)` — tool prefix + literal
+  prefix up to `:` + glob suffix
+- **Stop hooks**: stdin carries `transcript_path`; output
+  `{"decision": "block", "reason": <continuation>, "systemMessage": ...}`
+- **asyncRewake**: hooks run in the background; their output rewakes the
+  conversation between rounds
+
+## Control surface
 
 ```python
 from agents.claude import ClaudeEngine
 
-# Default Claude engine (claude-full preset, 42 tools)
-engine = ClaudeEngine()
-engine.chat("Build a REST API")               # Returns final text
-engine.chat_stream("Explain this code")        # Generator yielding ToolCallEvents
-
-# From a preset
-engine = ClaudeEngine.from_preset("claude-explore")   # 13 tools, ask mode
-engine = ClaudeEngine.from_preset("claude-plan")      # 19 tools, plan mode
-engine = ClaudeEngine.from_preset("claude-agent")     # 36 tools, agent mode
-engine = ClaudeEngine.from_preset("claude-edit")      # 19 tools, edit mode
-engine = ClaudeEngine.from_preset("claude-orchestrator")  # 12 tools
-
-# Memory management
-engine.memory.load_all()                      # Load CLAUDE.md from all tiers
-engine.memory.save_tier("project", "# My Project\n...")
-
-# Permission management
-engine.permission.grant("shell_command")      # Grant session-scoped permission
-engine.permission.revoke("shell_command")     # Revoke permission
+engine = ClaudeEngine.from_preset("claude")
+engine.chat("Build a REST API")          # final text
+engine.chat_stream("Explain this code")  # ToolCallEvent stream
+engine.steer("use a class instead")      # drained between rounds
+engine.abort()                           # interrupt the turn
+engine.notify("idle")                    # Notification hooks
+engine.run_subagent("code-explorer", "map the call graph")
+engine.list_agents()
+engine.compact()                         # manual compaction
 ```
 
-## Permission Modes
+## Tests
 
-| Mode | Read | Edit | Execute | Sub-agent | Description |
-|------|------|------|---------|-----------|-------------|
-| `default` | ✅ | 🔔 Ask | 🔔 Ask | 🔔 Ask | Standard safety |
-| `accept_edits` | ✅ | ✅ | 🔔 Ask | 🔔 Ask | Auto-approve edits |
-| `plan` | ✅ | ❌ | ❌ | ❌ | Planning only |
-| `ask` | ✅ | ❌ | ❌ | ❌ | Analysis only |
-| `yolo` | ✅ | ✅ | ✅ | ✅ | Full auto-approval |
-| `bypass` | ✅ | ✅ | ✅ | ✅ | No permission checks |
-
-## Toolset Presets
-
-| Preset | Tools | Use Case |
-|--------|-------|----------|
-| `claude-full` | 44 | Full Claude toolset with web_search, web_fetch, fetch_webpage |
-| `claude-explore` | 13 | Read-only codebase analysis |
-| `claude-plan` | 19 | Planning without execution |
-| `claude-agent` | 36 | Full agentic mode |
-| `claude-edit` | 19 | Focused code editing |
-| `claude-orchestrator` | 12 | Sub-agent coordination |
-| `claude-minimal` | 10 | Absolute minimum |
-| `claude-concise` | 10 | Faster responses, fewer tools |
-
-## Web Tools with RSS Fallback
-
-Claude's `web_fetch` tool automatically detects JavaScript-rendered sites (apnews.com,
-reuters.com, bbc.com, etc.) and falls back to Google News RSS for headlines. The
-`rewrite_url()` function in `tools/web_utils.py` maps 40+ JS-heavy sites to text-mode
-or RSS alternatives.
-
-## Dependencies
-
-- `agents/claude/definition.py` — ClaudeDefinition, toolset presets
-- `agents/claude/memory_claude.py` — ClaudeMemorySystem
-- `agents/claude/permission.py` — ClaudePermissionChecker
-- `agents/claude/prompts.py` — ClaudePromptBuilder
-- `agents/claude/compaction.py` — ClaudeCompactionEngine
-- `agents/claude/hooks.py` — ClaudeHookSystem
-- `agents/claude/commands.py` — ClaudeCommandRegistry
-- `agents/claude/tool_bridge.py` — ClaudeToolBridge
-- `config.py` — Central configuration
-- `LLMs/deepseek/` — LLM provider
-- `tools/api.py` — ToolRegistry (MCP)
-- `tools/web_utils.py` — Shared web utilities (JS detection, RSS fallback)
+`python tests/test_claude_workflow_loop.py` — 52 offline checks covering the
+if-matcher, hooks.json format, Stop block-and-continue, UserPromptSubmit
+context injection, PreCompact/PostCompact, settings.json rules, permission
+modes, sub-agents, skills, transcript, the engine loop, and steer/abort.

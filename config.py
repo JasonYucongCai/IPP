@@ -27,7 +27,7 @@ import os
 import json
 import subprocess
 from pathlib import Path
-from dotenv import load_dotenv
+from dotenv import dotenv_values, load_dotenv, set_key
 
 # ──────────────────────────────────────────────────────────────────────────────
 # 1. Load the .env file
@@ -73,6 +73,146 @@ class Config:
 
     DEEPSEEK_THINKING: str = os.getenv("DEEPSEEK_THINKING", "low")
 
+    LLM_PROVIDER: str = os.getenv("LLM_PROVIDER", "deepseek")
+    LLM_PROTOCOL: str = os.getenv("LLM_PROTOCOL", "chat_completions")
+    OPENAI_API_KEY: str = os.getenv("OPENAI_API_KEY", "")
+    OPENAI_BASE_URL: str = os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1")
+    OPENAI_MODEL: str = os.getenv("OPENAI_MODEL", "gpt-4o")
+    LLM_ACTIVE_PROFILE: str = os.getenv("LLM_ACTIVE_PROFILE", "")
+
+    @classmethod
+    def _profiles(cls) -> dict:
+        raw = dotenv_values(ENV_PATH).get("LLM_PROFILES")
+        if raw:
+            return json.loads(raw)
+        return {
+            f"{provider}-default": {"id": f"{provider}-default", "name": "Default",
+                                    "provider": provider, **cls.get_provider_settings(provider)}
+            for provider in ("deepseek", "openai")
+            if cls.get_provider_settings(provider)["api_key"]
+        }
+
+    @classmethod
+    def list_profiles(cls) -> list[dict]:
+        return list(cls._profiles().values())
+
+    @classmethod
+    def get_profile(cls, profile_id: str) -> dict | None:
+        return cls._profiles().get(profile_id)
+
+    @classmethod
+    def active_profile_id(cls) -> str:
+        return cls.LLM_ACTIVE_PROFILE or f"{cls.LLM_PROVIDER}-default"
+
+    @classmethod
+    def _store_profiles(cls, profiles: dict) -> None:
+        set_key(str(ENV_PATH), "LLM_PROFILES", json.dumps(profiles, ensure_ascii=False))
+
+    @classmethod
+    def save_profile(cls, *, profile_id: str = "", name: str, provider: str,
+                     api_key: str, base_url: str, model: str, protocol: str) -> dict:
+        from uuid import uuid4
+        profiles = cls._profiles()
+        existing = profiles.get(profile_id)
+        if profile_id and not existing:
+            raise ValueError("Profile not found")
+        if not isinstance(name, str) or not 0 < len(name.strip()) <= 80 or any(
+                character in name for character in "\r\n"):
+            raise ValueError("A profile name is required (maximum 80 characters)")
+        if existing and existing["provider"] != provider:
+            raise ValueError("Provider cannot change on an existing profile")
+        effective_key = api_key or (existing or {}).get("api_key", "")
+        cls._validate_provider_values(provider, effective_key, base_url, model, protocol)
+        profile_id = profile_id or uuid4().hex
+        profile = {"id": profile_id, "name": name.strip(), "provider": provider,
+                   "api_key": effective_key, "base_url": base_url, "model": model,
+                   "protocol": protocol}
+        profiles[profile_id] = profile
+        cls._store_profiles(profiles)
+        if profile_id == cls.active_profile_id():
+            cls.save_provider_settings(provider, effective_key, base_url, model, protocol)
+        return profile
+
+    @classmethod
+    def activate_profile(cls, profile_id: str) -> dict:
+        profile = cls.get_profile(profile_id)
+        if not profile:
+            raise ValueError("Profile not found")
+        cls.save_provider_settings(profile["provider"], profile["api_key"],
+                                   profile["base_url"], profile["model"], profile["protocol"])
+        set_key(str(ENV_PATH), "LLM_ACTIVE_PROFILE", profile_id)
+        cls.LLM_ACTIVE_PROFILE = profile_id
+        return profile
+
+    @classmethod
+    def delete_profile(cls, profile_id: str) -> None:
+        profiles = cls._profiles()
+        if profile_id == cls.active_profile_id():
+            raise ValueError("Switch to another profile before deleting this one")
+        if profile_id not in profiles:
+            raise ValueError("Profile not found")
+        del profiles[profile_id]
+        cls._store_profiles(profiles)
+
+    @classmethod
+    def get_provider_settings(cls, provider: str) -> dict:
+        if provider == "openai":
+            return {"api_key": cls.OPENAI_API_KEY, "base_url": cls.OPENAI_BASE_URL,
+                    "model": cls.OPENAI_MODEL, "protocol": cls.LLM_PROTOCOL}
+        if provider == "deepseek":
+            return {"api_key": cls.DEEPSEEK_API_KEY, "base_url": cls.DEEPSEEK_BASE_URL,
+                    "model": cls.DEEPSEEK_MODEL, "protocol": cls.LLM_PROTOCOL}
+        raise ValueError("Unknown LLM provider")
+
+    @staticmethod
+    def _valid_model_id(model_id: str) -> bool:
+        return (0 < len(model_id) <= 128 and
+                all(char.isalnum() or char in "-_.:/" for char in model_id))
+
+    @classmethod
+    def save_provider_settings(cls, provider: str, api_key: str,
+                               base_url: str, model: str, protocol: str) -> None:
+        cls._validate_provider_values(provider, api_key or cls.get_provider_settings(provider)["api_key"],
+                                      base_url, model, protocol)
+        prefix = provider.upper()
+        values = {f"{prefix}_BASE_URL": base_url, f"{prefix}_MODEL": model,
+                  "LLM_PROVIDER": provider, "LLM_PROTOCOL": protocol}
+        if api_key:
+            values[f"{prefix}_API_KEY"] = api_key
+        for key, value in values.items():
+            set_key(str(ENV_PATH), key, value)
+            setattr(cls, key, value)
+        cls._active_model = model
+
+    @classmethod
+    def _validate_provider_values(cls, provider: str, api_key: str,
+                                  base_url: str, model: str, protocol: str) -> None:
+        if provider not in ("deepseek", "openai"):
+            raise ValueError("Unknown LLM provider")
+        if protocol != "chat_completions":
+            raise ValueError("Only OpenAI-compatible chat completions are supported")
+        if not cls._valid_model_id(model) or not base_url or any("\n" in value or "\r" in value
+                                         for value in (api_key, base_url, model)):
+            raise ValueError("A valid model ID and base URL are required")
+        if not api_key:
+            raise ValueError("An API key is required to activate this provider")
+        from urllib.parse import urlsplit
+        url = urlsplit(base_url)
+        if (url.scheme != "https" and
+                not (url.scheme == "http" and url.hostname in ("localhost", "127.0.0.1"))):
+            raise ValueError("Base URL must use HTTPS (or HTTP on localhost)")
+        if not url.hostname or url.username or url.password or url.query or url.fragment:
+            raise ValueError("Invalid base URL")
+
+    @classmethod
+    def get_available_models(cls) -> list[dict]:
+        if cls.LLM_PROVIDER == "openai":
+            return [{"id": cls.get_model(), "name": cls.get_model()}]
+        models = list(cls.AVAILABLE_MODELS)
+        if cls.get_model() not in {entry["id"] for entry in models}:
+            models.append({"id": cls.get_model(), "name": cls.get_model()})
+        return models
+
     AVAILABLE_MODELS = [
         {"id": "deepseek-v4-pro",   "name": "DeepSeek V4 Pro",
          "desc": "Most capable — $0.435/$0.87 per 1M tokens"},
@@ -86,15 +226,26 @@ class Config:
     def get_model(cls) -> str:
         """Get the currently active model (supports runtime switching)."""
         if cls._active_model is None:
-            cls._active_model = cls.DEEPSEEK_MODEL
+            cls._active_model = cls.get_provider_settings(cls.LLM_PROVIDER)["model"]
         return cls._active_model
 
     @classmethod
     def set_model(cls, model_id: str) -> bool:
         """Switch the active model at runtime."""
         valid_ids = [m["id"] for m in cls.AVAILABLE_MODELS]
-        if model_id in valid_ids:
+        if cls._valid_model_id(model_id) and (model_id in valid_ids or
+                              cls.LLM_PROVIDER == "openai" or
+                              model_id == cls.DEEPSEEK_MODEL):
+            key = f"{cls.LLM_PROVIDER.upper()}_MODEL"
+            set_key(str(ENV_PATH), key, model_id)
+            setattr(cls, key, model_id)
             cls._active_model = model_id
+            raw = dotenv_values(ENV_PATH).get("LLM_PROFILES")
+            if raw:
+                profiles = json.loads(raw)
+                if cls.active_profile_id() in profiles:
+                    profiles[cls.active_profile_id()]["model"] = model_id
+                    cls._store_profiles(profiles)
             return True
         return False
 
@@ -202,11 +353,8 @@ class Config:
     @classmethod
     def validate(cls) -> bool:
         """Check that all required configuration is present before starting."""
-        if not cls.DEEPSEEK_API_KEY:
-            print("[ERROR] DEEPSEEK_API_KEY not set in .env")
-            print("         Get a key at: https://platform.deepseek.com/api_keys")
-            print("         Then add it to your .env file as:")
-            print("         DEEPSEEK_API_KEY=sk-...")
+        if not cls.get_provider_settings(cls.LLM_PROVIDER)["api_key"]:
+            print(f"[ERROR] {cls.LLM_PROVIDER.upper()}_API_KEY not set in LLMs/.env")
             return False
         return True
 
@@ -217,9 +365,11 @@ class Config:
         def mask(s: str) -> str:
             return s[:8] + "***" + s[-4:] if len(s) > 12 else "***"
 
-        print(f"  Model:      {cls.DEEPSEEK_MODEL}")
-        print(f"  Base URL:   {cls.DEEPSEEK_BASE_URL}")
-        print(f"  API Key:    {mask(cls.DEEPSEEK_API_KEY)}")
+        settings = cls.get_provider_settings(cls.LLM_PROVIDER)
+        print(f"  Provider:   {cls.LLM_PROVIDER}")
+        print(f"  Model:      {cls.get_model()}")
+        print(f"  Base URL:   {settings['base_url']}")
+        print(f"  API Key:    {mask(settings['api_key'])}")
         print(f"  Workspace:  {cls.WORKSPACE_ROOT}")
         print(f"  Max Tokens: {cls.MAX_TOKENS}")
         print(f"  Temperature:{cls.TEMPERATURE}")
